@@ -29,7 +29,7 @@ from config import Config
 from utils.helpers import parse_tg_url
 
 P = "."
-MAX_FORWARD = 500100 # Máximo mensajes a reenviar por lote
+MAX_FORWARD = 500100 # Maximum messages to forward per batch
 
 async def _wait_with_backoff(wait_time: int) -> None:
     """
@@ -39,11 +39,11 @@ async def _wait_with_backoff(wait_time: int) -> None:
     if wait_time > 60:
         wait_time = 60  # Máximo 60 segundos
     
-    print(f"Flood wait detectado: esperando {wait_time} segundos...")
+    print(f"Flood wait detected: waiting {wait_time} segundos...")
     
     # Cuenta regresiva cada 5 segundos
     for remaining in range(wait_time, 0, -5):
-        print(f"Reanudando en {remaining} segundos...")
+        print(f"Resuming in {remaining} segundos...")
         await asyncio.sleep(min(5, remaining))
         if remaining <= 5:
             await asyncio.sleep(remaining)
@@ -51,7 +51,7 @@ async def _wait_with_backoff(wait_time: int) -> None:
     else:
         await asyncio.sleep(wait_time)
     
-    print("Continuando con los envíos...")
+    print("Resuming message forwarding...")
 
 
 async def _forward_without_cite(client, chat_id: int, from_chat_id: int, msg_id: int) -> Tuple[bool, Optional[int]]:
@@ -77,7 +77,7 @@ async def _forward_without_cite(client, chat_id: int, from_chat_id: int, msg_id:
         return False, wait_time
         
     except Exception as e:
-        print(f"❌ Error reenviando msg {msg_id}: {e}")
+        print(f"❌ Error forwarding message {msg_id}: {e}")
         return False, None
 
 
@@ -102,7 +102,7 @@ async def _forward_with_cite(client, chat_id: int, from_chat_id: int, msg_id: in
         return False, wait_time
         
     except Exception as e:
-        print(f"❌ Error reenviando msg {msg_id}: {e}")
+        print(f"❌ Error forwarding message {msg_id}: {e}")
         return False, None
 
 
@@ -116,12 +116,12 @@ def _format_progress(current: int, total: int, elapsed: float, success: int, fai
     eta = (elapsed / current) * (total - current) if current > 0 else 0
     
     return (
-        f"**REENVIANDO.**\n\n"
+        f"**FORWARDING.**\n\n"
         f"`{bar}` **{percent:.1f}%**\n\n"
-        f"**Progreso:** `{current}` / `{total}`\n"
+        f"**Progress:** `{current}` / `{total}`\n"
         f"**Time** `{int(elapsed)}s`\n"
         f"*ETA:** `{eta:.0f}s`\n"
-        f"**Éxitos:** `{success}` | **Fallos:** `{failed}`\n"
+        f"**Successful:** `{success}` | **Failed:** `{failed}`\n"
 
     )
 
@@ -145,11 +145,11 @@ async def cmd_rename_forward(client, msg: Message):
     if len(args) < 2:
         error_msg = await client.send_message(
             dest_chat,
-            f"**Como usar?**\n\n"
-            f"**NOTA: El reenvío es SIN citar la fuente original**\n"
-            f"• `{P}ren https://t.me/canal/1 20` (reenvía del 1 al 20)\n"
-            f"• `{P}ren https://t.me/canal/42` (reenvía solo el msg 42)\n"
-            f"Total de Reenviar {MAX_FORWARD}"
+            f"**How to use:**\n\n"
+            f"**NOTE: Messages are forwarded WITHOUT citing the original source**\n"
+            f"• `{P}ren https://t.me/canal/1 20` (forwards messages 1 through 20)\n"
+            f"• `{P}ren https://t.me/canal/42` (forwards only message 42)\n"
+            f"Maximum messages to forward: {MAX_FORWARD}"
         )
         await asyncio.sleep(8)
         await error_msg.delete()
@@ -160,7 +160,7 @@ async def cmd_rename_forward(client, msg: Message):
     try:
         info = parse_tg_url(url)
     except Exception as e:
-        error_msg = await client.send_message(dest_chat, f"❌ **URL inválida:** `{e}`")
+        error_msg = await client.send_message(dest_chat, f"❌ **Invalid URL:** `{e}`")
         await asyncio.sleep(6)
         await error_msg.delete()
         return
@@ -173,7 +173,7 @@ async def cmd_rename_forward(client, msg: Message):
         try:
             end_id = int(args[2])
         except ValueError:
-            error_msg = await client.send_message(dest_chat, f"❌ **end_id debe ser un número**")
+            error_msg = await client.send_message(dest_chat, f"❌ **end_id must be a number**")
             await asyncio.sleep(6)
             await error_msg.delete()
             return
@@ -182,7 +182,7 @@ async def cmd_rename_forward(client, msg: Message):
     
     # Validar rango
     if end_id < start_id:
-        error_msg = await client.send_message(dest_chat, "❌ **end_id debe ser mayor o igual al ID de inicio**")
+        error_msg = await client.send_message(dest_chat, "❌ **end_id must be greater than or equal to the starting ID**")
         await asyncio.sleep(6)
         await error_msg.delete()
         return
@@ -190,7 +190,7 @@ async def cmd_rename_forward(client, msg: Message):
     total = min(end_id - start_id + 1, MAX_FORWARD)
     
     if total <= 0:
-        error_msg = await client.send_message(dest_chat, "❌ **No hay mensajes en ese rango**")
+        error_msg = await client.send_message(dest_chat, "❌ **There are no messages in that range**")
         await asyncio.sleep(6)
         await error_msg.delete()
         return
@@ -198,10 +198,10 @@ async def cmd_rename_forward(client, msg: Message):
     # Mensaje de inicio
     status_msg = await client.send_message(
         dest_chat,
-        f"**Comenzando reenvío(sin citar)**\n\n"
-        f"**Mensajes:** `{total}`\n"
-        f"**Origen:** `{from_chat}`\n"
-        f"**Rango:** `{start_id}` → `{start_id + total - 1}`"
+        f"**Starting forwarding (without source attribution)**\n\n"
+        f"**Messages:** `{total}`\n"
+        f"**Source:** `{from_chat}`\n"
+        f"**Range:** `{start_id}` → `{start_id + total - 1}`"
     )
     
     # Variables de progreso
@@ -228,7 +228,7 @@ async def cmd_rename_forward(client, msg: Message):
                 # Si hay muchos floods seguidos, esperar más tiempo
                 if consecutive_floods >= 3:
                     extra_wait = random.randint(15, 30)
-                    print(f"Múltiples floods detectados, pausa extra de {extra_wait}s")
+                    print(f"Multiple flood waits detected; extra pause of {extra_wait}s")
                     await asyncio.sleep(extra_wait)
         
         # Actualizar progreso cada segundos o al completar
@@ -251,11 +251,11 @@ async def cmd_rename_forward(client, msg: Message):
     minutes, seconds = divmod(elapsed, 60)
     
     final_text = (
-        f"**Reenvío completado (sin cita)**\n\n"
+        f"**Forwarding completed (without source attribution)**\n\n"
         f"**Total:** `{total}`\n"
-        f"**Éxitos:** `{success}`\n"
-        f"**Fallos:** `{failed}`\n"
-        f"**Tiempo total:** `{minutes}m {seconds:02d}s`\n\n"
+        f"**Successful:** `{success}`\n"
+        f"**Failed:** `{failed}`\n"
+        f"**Total time:** `{minutes}m {seconds:02d}s`\n\n"
     )
     
     await status_msg.edit(final_text)
@@ -283,9 +283,9 @@ async def cmd_forward_with_cite(client, msg: Message):
     if len(args) < 2:
         error_msg = await client.send_message(
             dest_chat,
-            f"**NOTA: Este comando SÍ incluye la cita del canal original**\n\n"
-            f"*Uso:** `{P}renfull https://t.me/canal/1 20`\n"
-            f"Total de Reenviar {MAX_FORWARD}"
+            f"**NOTE: This command INCLUDES attribution to the original channel**\n\n"
+            f"*Usage:** `{P}renfull https://t.me/canal/1 20`\n"
+            f"Maximum messages to forward: {MAX_FORWARD}"
         )
         await asyncio.sleep(8)
         await error_msg.delete()
@@ -296,7 +296,7 @@ async def cmd_forward_with_cite(client, msg: Message):
     try:
         info = parse_tg_url(url)
     except Exception as e:
-        error_msg = await client.send_message(dest_chat, f"❌ **URL inválida:** `{e}`")
+        error_msg = await client.send_message(dest_chat, f"❌ **Invalid URL:** `{e}`")
         await asyncio.sleep(6)
         await error_msg.delete()
         return
@@ -309,7 +309,7 @@ async def cmd_forward_with_cite(client, msg: Message):
         try:
             end_id = int(args[2])
         except ValueError:
-            error_msg = await client.send_message(dest_chat, f"❌ **end_id debe ser un número**")
+            error_msg = await client.send_message(dest_chat, f"❌ **end_id must be a number**")
             await asyncio.sleep(6)
             await error_msg.delete()
             return
@@ -317,7 +317,7 @@ async def cmd_forward_with_cite(client, msg: Message):
         end_id = start_id
     
     if end_id < start_id:
-        error_msg = await client.send_message(dest_chat, "❌ **end_id debe ser mayor o igual al ID de inicio**")
+        error_msg = await client.send_message(dest_chat, "❌ **end_id must be greater than or equal to the starting ID**")
         await asyncio.sleep(6)
         await error_msg.delete()
         return
@@ -326,9 +326,9 @@ async def cmd_forward_with_cite(client, msg: Message):
     
     status_msg = await client.send_message(
         dest_chat,
-        f"**Comenzando reenvío**\n\n"
-        f"**Mensajes:** `{total}`\n"
-        f"**Origen:** `{from_chat}`"
+        f"**Starting forwarding**\n\n"
+        f"**Messages:** `{total}`\n"
+        f"**Source:** `{from_chat}`"
     )
     
     success = 0
@@ -349,9 +349,9 @@ async def cmd_forward_with_cite(client, msg: Message):
         if i % 10 == 0 or i == total:
             elapsed = int(time.time() - start_time)
             await status_msg.edit(
-                f"**Progreso:** `{i}/{total}`\n"
+                f"**Progress:** `{i}/{total}`\n"
                 f"Time: `{elapsed}s`\n"
-                f"Exitos: `{success}` | Fallos: `{failed}`\n"
+                f"Successful: `{success}` | Fallos: `{failed}`\n"
 
             )
         
@@ -361,10 +361,10 @@ async def cmd_forward_with_cite(client, msg: Message):
     minutes, seconds = divmod(elapsed, 60)
     
     final_text = (
-        f"**Reenvío completado (CON cita)**\n\n"
-        f"**Éxitos:** `{success}`\n"
-        f"**Fallos:** `{failed}`\n"
-        f"**Tiempo:** `{minutes}m {seconds:02d}s`"
+        f"**Forwarding completed (WITH source attribution)**\n\n"
+        f"**Successful:** `{success}`\n"
+        f"**Failed:** `{failed}`\n"
+        f"**Time:** `{minutes}m {seconds:02d}s`"
     )
     
     await status_msg.edit(final_text)
