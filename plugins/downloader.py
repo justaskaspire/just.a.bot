@@ -401,7 +401,7 @@ async def cmd_batch(client, msg: Message):
     status = await client.send_message(
         dest,
         f"**Batch download**\n\n"
-        f"**Mensajes:** `{total}`\n"
+        f"**Messages:** `{total}`\n"
         f"Chat: `{chat_id}`\n"
         f"Starting..."
     )
