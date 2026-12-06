@@ -17,6 +17,13 @@ def get_peer_type_new(peer_id: int) -> str:
 """
 
 if __name__ == "__main__":
+    from config import Config
+
+    if not Config.API_ID or not Config.API_HASH or not Config.SESSION_STRING:
+        raise SystemExit(
+            "Missing Telegram credentials. Set API_ID, API_HASH and SESSION_STRING in .env."
+        )
+
     print("Userbot online :D")
     app.run()
     print("Userbot stopped by user :[")
