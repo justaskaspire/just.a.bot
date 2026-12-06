@@ -111,17 +111,17 @@ async def cmd_compress(client, msg: Message):
         set_phase(user_id, "compressing")
         await status.edit(
             "⚙️ Compressing video...\n"
-            "Preset: automatic | H.264 | 720p maximum\n"
+            "Output: 640×360 | 23 FPS | CRF 26 | AAC 60 kbps | MP4\n"
             "You can send `.cancel` to stop."
         )
 
-        # Preserve aspect ratio and avoid upscaling; cap the height at 720 pixels.
+        # Fit the video inside 640×360 without stretching; pad with black bars if needed.
         process = await asyncio.create_subprocess_exec(
             ffmpeg, "-y", "-i", str(actual_input),
             "-map", "0:v:0", "-map", "0:a?",
-            "-vf", "scale=-2:min(720\\,ih)",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
-            "-c:a", "aac", "-b:a", "96k",
+            "-vf", "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "60k", "-f", "mp4",
             "-movflags", "+faststart",
             "-progress", "pipe:1", "-nostats",
             str(output_path),
@@ -145,7 +145,7 @@ async def cmd_compress(client, msg: Message):
                     await status.edit(
                         "⚙️ Compressing video...\n"
                         f"Processed: {line.decode(errors='ignore').strip().split('=', 1)[-1]}\n"
-                        "Preset: H.264 | 720p maximum"
+                        "Output: 640×360 | 23 FPS | CRF 26 | AAC 60 kbps | MP4"
                     )
         return_code = await process.wait()
         if return_code != 0 or not output_path.exists() or output_path.stat().st_size == 0:
