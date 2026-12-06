@@ -1,6 +1,6 @@
 # just.a.bot
 
-A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com/Levonew-LVR/Userbot-by-levo), copied with permission from the original author. This repository starts from the upstream source and will be developed independently.
+A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com/Levonew-LVR/Userbot-by-levo), copied with permission from the original author. This repository starts from the upstream source and will be developed independently. FFmpeg processing is currently disabled; automatic large-file splitting and generated video thumbnails are temporarily unavailable.
 
 ## Current features
 
@@ -8,7 +8,6 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Batch media downloads.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
-- Automatic splitting of large files when supported by the source workflow.
 - Chat utilities: delete, save, pin and unpin.
 - User/chat information, ping and system status.
 - Text-to-speech.
@@ -18,7 +17,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 
 ## Setup
 
-1. Install Python and FFmpeg.
+1. Install Python.
 2. Install dependencies: `pip install -r requirements.txt`
 3. Copy `.env.example` to `.env` and fill in your own Telegram API credentials.
 4. Generate a session string with `python session.py`.
