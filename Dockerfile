@@ -5,7 +5,6 @@ WORKDIR /app
 # deps del sistema para tgcrypto (opcional pero recomendado)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libssl-dev \
-    ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

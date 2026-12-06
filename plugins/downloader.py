@@ -13,10 +13,7 @@ Los mensajes con protección de contenido pueden estar restringidos por Telegram
 import asyncio
 import shutil
 import time
-import subprocess
 import os
-import math
-import json
 import logging
 import psutil
 from pathlib import Path
@@ -31,7 +28,6 @@ from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar, fmt_speed
 from utils.helpers import (
     parse_tg_url, get_media_info, safe_filename, unique_path, first_url
 )
-from utils.function import obtener_info_video
 from utils.cancel_state import (
     start_phase, set_phase, get_phase, is_cancelled,
     request_cancel, clear as clear_cancel,
@@ -92,204 +88,6 @@ def _upload_status(size: int, fname: str = "") -> str:
         f"RAM {ram.percent:.1f}%</blockquote>"
     )
 
-def obtener_duracion(video_path):
-    """
-    Obtiene la duración del video en segundos.
-    """
-    try:
-        result = subprocess.run(
-            [
-                "ffprobe",
-                "-v", "error",
-                "-show_entries", "format=duration",
-                "-of", "default=noprint_wrappers=1:nokey=1",
-                str(video_path)
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=10
-        )
-
-        if not result.stdout.strip():
-            return 0
-
-        return int(float(result.stdout.strip()))
-
-    except Exception as e:
-        logger.warning(f"No se pudo obtener duración: {e}")
-        return 0
-
-def generar_miniatura(video_path, thumb_path="thumb.jpg"):
-    """
-    Genera miniatura rápida usando fast seek (-ss antes de -i).
-    """
-    try:
-        duracion = obtener_duracion(video_path)
-
-        # Punto seguro: mitad o segundo 1
-        tiempo = max(1, duracion // 2) if duracion > 2 else 1
-
-        cmd = [
-            "ffmpeg",
-            "-ss", str(tiempo),       # FAST SEEK
-            "-i", str(video_path),
-            "-frames:v", "1",
-            "-vf", "scale=320:-2,eq=saturation=1.2:brightness=0.05:contrast=1.1",  # ← Mejorar colores
-            "-q:v", "2",  # Mayor calidad 
-            "-y", str(thumb_path)
-        ]
-
-        subprocess.run(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=15
-        )
-
-        if os.path.exists(thumb_path) and os.path.getsize(thumb_path) > 5 * 1024:
-            return thumb_path
-
-        return None
-
-    except Exception as e:
-        logger.warning(f"No se pudo generar miniatura: {e}")
-        return None
-
-def formatear_duracion(segundos):
-    """Convierte segundos a formato HH:MM:SS o MM:SS"""
-    if segundos <= 0:
-        return "0:00"
-    horas = segundos // 3600
-    minutos = (segundos % 3600) // 60
-    segs = segundos % 60
-    
-    if horas > 0:
-        return f"{horas}:{minutos:02d}:{segs:02d}"
-    else:
-        return f"{minutos}:{segs:02d}"
-        
-def split_file(video_path: str, chunk_size: int = 2 * 1024**3) -> list:
-    
-    try:
-        file_path = Path(video_path)
-        total_size = file_path.stat().st_size
-
-        # #aqui: Si ya cabe, no dividir
-        if total_size <= chunk_size:
-            return [str(file_path)]
-
-        duracion_total = obtener_duracion(video_path)
-        if duracion_total <= 0:
-            # #aqui: Si no se pudo obtener duración, no dividir
-            logger.warning("No se pudo obtener duración, no se divide")
-            return [str(file_path)]
-
-        num_partes = math.ceil(total_size / chunk_size)
-        duracion_parte = duracion_total / num_partes
-
-        info = obtener_info_video(video_path)
-        total_audio = len([s for s in info["streams"] if s["codec_type"] == "audio"])
-
-        partes = []
-        stem = file_path.stem
-        suffix = file_path.suffix
-        out_dir = file_path.parent
-
-        for i in range(num_partes):
-            inicio = i * duracion_parte
-            parte_num = i + 1
-            parte_name = f"{stem}_part{parte_num}{suffix}"
-            parte_path = out_dir / parte_name
-
-            # ═══════════════════════════════════════════════════════
-            # #aqui: 1) Intentar cortar SIN recodificar (copy)
-            # ═══════════════════════════════════════════════════════
-            cmd = [
-                "ffmpeg",
-                "-ss", str(inicio),
-                "-i", str(video_path),
-                "-t", str(duracion_parte),
-                "-c", "copy",
-                "-avoid_negative_ts", "make_zero",
-                "-y",
-                str(parte_path)
-            ]
-
-            exito = False
-
-            try:
-                result = subprocess.run(cmd, capture_output=True, timeout=300)
-
-                if result.returncode == 0 and os.path.exists(parte_path):
-                    tamaño = os.path.getsize(parte_path)
-
-                    # #aqui: Si la parte no excede el límite (+margen), aceptarla
-                    if tamaño <= chunk_size + (50 * 1024**2):
-                        partes.append(str(parte_path))
-                        logger.info(
-                            f"Parte {parte_num}/{num_partes} (copy): {fmt_bytes(tamaño)}"
-                        )
-                        exito = True
-                    else:
-                        logger.warning(
-                            f"Parte {parte_num} muy grande ({fmt_bytes(tamaño)}), recodificando"
-                        )
-                        os.remove(parte_path)
-
-            except Exception as e:
-                logger.error(f"Error copy parte {parte_num}: {e}")
-                if os.path.exists(parte_path):
-                    try:
-                        os.remove(parte_path)
-                    except Exception:
-                        pass
-
-            # ═══════════════════════════════════════════════════════
-            # #aqui: 2) Si falló, recodificar con libx264
-            # ═══════════════════════════════════════════════════════
-            if not exito:
-                cmd = [
-                    "ffmpeg",
-                    "-ss", str(inicio),
-                    "-i", str(video_path),
-                    "-t", str(duracion_parte),
-                    "-c:v", "libx264",
-                    "-preset", "ultrafast",
-                    "-crf", "23",
-                    "-c:a", "aac",
-                    "-b:a", "128k",
-                    "-movflags", "+faststart",
-                    "-y",
-                    str(parte_path)
-                ]
-
-                # #aqui: Si no hay audio, quitar pista de audio
-                if total_audio == 0:
-                    cmd.extend(["-an"])
-
-                try:
-                    result = subprocess.run(cmd, capture_output=True, timeout=3600)
-
-                    if result.returncode == 0 and os.path.exists(parte_path):
-                        partes.append(str(parte_path))
-                        logger.info(
-                            f"Parte {parte_num}/{num_partes} (recode): "
-                            f"{fmt_bytes(os.path.getsize(parte_path))}"
-                        )
-                except Exception as e:
-                    logger.error(f"Error recode parte {parte_num}: {e}")
-
-        return partes
-
-    except Exception as e:
-        logger.error(f"Error en split_and_reencode: {e}")
-        return [str(video_path)]
-        
-# ═══════════════════════════════════════════════════════════════════
-# FUNCIÓN MODIFICADA PARA SUBIR CON MINIATURA Y DURACIÓN
-# ═══════════════════════════════════════════════════════════════════
-
 async def _send_media(client, chat_id: int, path: str,
                       media_type: str, caption: str,
                       status_msg, t0: float, 
@@ -316,32 +114,12 @@ async def _send_media(client, chat_id: int, path: str,
     # Añadir duración al caption si existe
     caption_video = custom_name or caption or ""
 
-    # --- Manejo de VIDEOS (con miniatura y duración) ---
     if media_type == "video":
-        # Obtener duración y generar miniatura
-        duracion = obtener_duracion(path)
-        thumb_path = generar_miniatura(path)
-        
-        
-        
-        if thumb_path and os.path.exists(thumb_path):
-            return await client.send_video(
-                chat_id, path, 
-                caption=caption_video,
-                duration=duracion,
-                thumb=thumb_path,
-                file_name=file_name, 
-                **prog_args()
-            )
-        else:
-            return await client.send_video(
-                chat_id, path, 
-                caption=caption_video,
-                duration=duracion,
-                file_name=file_name,
-                **prog_args()
-            )
-   
+        return await client.send_video(
+            chat_id, path, caption=caption_video,
+            file_name=file_name, **prog_args()
+        )
+
     if media_type == "audio":
         return await client.send_audio(
             chat_id, path, file_name=file_name, **cap, **prog_args()
@@ -442,70 +220,6 @@ async def _download_and_send(client, source_msg: Message,
         file_size = dl_path.stat().st_size
         caption   = source_msg.caption or ""
         
-        SPLIT_LIMIT = 1900 * 1024**2  # 1900 MB
-
-        if file_size > SPLIT_LIMIT:
-            await status_msg.edit(
-                f"**Archivo grande detectado** (`{fmt_bytes(file_size)}`)\n"
-                f"Dividiendo en partes de `{fmt_bytes(SPLIT_LIMIT)}`..."
-            )
-
-            parts = split_file(str(dl_path), SPLIT_LIMIT)
-            total_parts = len(parts)
-
-            await status_msg.edit(
-                f"**Dividido en {total_parts} partes**\n"
-                f"Subiendo partes..."
-            )
-
-            for idx, part_path in enumerate(parts, 1):
-                part_size = Path(part_path).stat().st_size
-                part_caption = (
-                    f"**Parte {idx}/{total_parts}**\n"
-                    f"Size: `{fmt_bytes(part_size)}`\n\n"
-                    f"{caption}"
-                )
-
-                await status_msg.edit(
-                    f"**Subiendo parte {idx}/{total_parts}**\n"
-                    f"`{fmt_bytes(part_size)}`\n\n"
-                    f"Por favor espera...",
-                )
-                if is_cancelled(user_id):
-                    raise OperationCancelled(f"Cancelado antes de la parte {idx}")
-
-
-                t_ul = time.time()
-                await _send_media(
-                    client, dest_chat, part_path,
-                    media["type"], part_caption,
-                    status_msg, t_ul,
-                    user_id=user_id,
-                )
-
-                await asyncio.sleep(3)
-
-                try:
-                    os.remove(part_path)
-                except Exception:
-                    pass
-
-            # ── Fin de subida por partes ─────────────────────────────────
-            total_s = int(time.time() - t_dl)
-            m, s = divmod(total_s, 60)
-            time_str = f"{m}m {s:02d}s" if m else f"{s}s"
-
-            await status_msg.edit(
-                f"**¡Completado!**\n\n"
-                f"Name: `{dl_path.name}`\n"
-                f"**Size total:** `{fmt_bytes(file_size)}`\n"
-                f"**Partes:** `{total_parts}`\n"
-                f"**Time total:** `{time_str}`"
-            )
-            await asyncio.sleep(12)
-            await status_msg.delete()
-            return True   # #aqui: IMPORTANTE — salir para NO subir el archivo completo
-
         set_phase(user_id, "uploading")
         await status_msg.edit(
             _upload_status(file_size, fname)
