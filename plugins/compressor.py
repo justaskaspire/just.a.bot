@@ -82,7 +82,8 @@ async def cmd_compress(client, msg: Message):
     user_id = client.me.id
     work_dir = TEMP / f"compress_{msg.id}"
     work_dir.mkdir(parents=True, exist_ok=True)
-    input_path = work_dir / "original"
+    input_suffix = Path(media.get("name") or "").suffix or ".bin"
+    input_path = work_dir / f"original{input_suffix}"
     output_path = work_dir / "compressed.mp4"
     status = await client.send_message(dest, "⬇️ Downloading video...")
     start_phase(user_id, "downloading")
