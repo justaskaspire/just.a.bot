@@ -344,7 +344,7 @@ async def _send_media(client, chat_id: int, path: str,
    
     if media_type == "audio":
         return await client.send_audio(
-            chat_id, path, file_name=final_name, **cap, **prog_args()
+            chat_id, path, file_name=file_name, **cap, **prog_args()
         )
     if media_type == "photo":
         return await client.send_photo(chat_id, path, **cap, **prog_args())
@@ -557,7 +557,7 @@ async def _download_and_send(client, source_msg: Message,
         return False
     finally:
         if user_id:
-            clear(user_id)
+            clear_cancel(user_id)
         shutil.rmtree(out_dir, ignore_errors=True)
 
 
