@@ -32,6 +32,8 @@ Never commit `.env`, `session_string.txt`, or any Telegram session file. A sessi
 - `SESSION_STRING`: your private user session string.
 - `CMD_PREFIX`: command prefix (default: `.`).
 - `MAX_DL_SIZE_GB`: maximum download size in GB (default: `4`).
+- `AUTO_COPY_SOURCE_CHAT_IDS`: optional comma-separated source chat IDs for automatic media copying.
+- `AUTO_COPY_DEST_CHAT_ID`: destination chat ID for automatic media copying; leave both unset to keep it inactive.
 
 ## Attribution
 
