@@ -20,7 +20,7 @@ HELP_TEXT = """
 `{p}get <url>` — Download from a t.me link (channels, groups, topics)
 `{p}batch <url> <end_id>` — Download a range of messages
 `{p}ren <url> <end_id>` — Forward messages from the linked message ID through end_id
-`{p}renfull <url> <end_id>` — Reenvía INCLUYendo la fuente (cita original)
+`{p}renfull <url> <end_id>` — Forward messages INCLUDING the original source attribution
 `{p}cancel` - Cancel an active download or upload 
 
 **CORE**
@@ -37,7 +37,7 @@ HELP_TEXT = """
 
 
 **TOOLS**
-`{p}tts <language> <texto>` — Text to speech
+`{p}tts <language> <text>` — Text to speech
 """.strip()
 
 
