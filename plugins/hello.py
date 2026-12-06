@@ -16,28 +16,28 @@ HELP_TEXT = """
 <b>USERBOT  COMMANDS</b>
 
 <b>DOWNLOADING</b> 
-`{p}get` — Responde a un msg con media para descargarlo y enviarlo aquí
-`{p}get <url>` — Descarga desde un enlace t.me (canales, grupos, temas)
-`{p}batch <url> <end_id>` — Descarga un rango de mensajes
-`{p}ren <url> <end_id>` — Reenvía mensajes desde el ID del enlace hasta end_id
+`{p}get` — Reply to a media message to download it and send it here
+`{p}get <url>` — Download from a t.me link (channels, groups, topics)
+`{p}batch <url> <end_id>` — Download a range of messages
+`{p}ren <url> <end_id>` — Forward messages from the linked message ID through end_id
 `{p}renfull <url> <end_id>` — Reenvía INCLUYendo la fuente (cita original)
-`{p}cancel` - Cancelar un prosgress de descarga o subida 
+`{p}cancel` - Cancel an active download or upload 
 
 **CORE**
-`{p}ping` — Latencia
-`{p}id` — ID del chat/mensaje/usuario
-`{p}info [@user]` — Info de usuario
-`{p}status` - estadísticas del vps
+`{p}ping` — Latency
+`{p}id` — Chat/message/user ID
+`{p}info [@user]` — User information
+`{p}status` - VPS statistics
 
 **CHAT**
-`{p}del` — Elimina el mensaje respondido y otras herramientas 
-`{p}save` — Guarda mensaje en Mensajes guardados
-`{p}pin` — Fija mensaje respondido
-`{p}unpin` — Desfija mensaje respondido
+`{p}del` — Delete the replied-to message or a message range 
+`{p}save` — Save a message to Saved Messages
+`{p}pin` — Pin the replied-to message
+`{p}unpin` — Unpin the replied-to message
 
 
-**HERRAMIENTAS**
-`{p}tts <idioma> <texto>` — Texto a voz
+**TOOLS**
+`{p}tts <language> <texto>` — Text to speech
 """.strip()
 
 
