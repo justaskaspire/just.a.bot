@@ -2,7 +2,7 @@
 plugins/tools.py — Herramientas varias.
 
 Comandos:
-   .tts <lang> <texto>    — Texto a voz (usa gTTS)
+   .tts <lang> <text>    — Text to speech (uses gTTS)
 """
 import asyncio
 import io
@@ -41,19 +41,19 @@ async def cmd_tts(client, msg: Message):
     await msg.delete()
 
     if len(args) < 3 and not msg.reply_to_message:
-        await _respond(client, msg.chat.id, f"❓ Uso: `{P}tts <lang> <texto>`")
+        await _respond(client, msg.chat.id, f"❓ Usage: `{P}tts <lang> <text>`")
         return
 
-    lang = args[1] if len(args) >= 2 else "es"
+    lang = args[1] if len(args) >= 2 else "en"
     if len(args) >= 3:
         text = args[2]
     elif msg.reply_to_message:
         text = msg.reply_to_message.text or msg.reply_to_message.caption or ""
-        lang = args[1] if len(args) >= 2 else "es"
+        lang = args[1] if len(args) >= 2 else "en"
     else:
-        await _respond(client, msg.chat.id, "❌ Texto vacío."); return
+        await _respond(client, msg.chat.id, "❌ The text is empty."); return
 
-    status = await client.send_message(msg.chat.id, "🎙️ Generando voz...")
+    status = await client.send_message(msg.chat.id, "🎙️ Generating voice...")
     try:
         from gtts import gTTS
         tts = gTTS(text=text, lang=lang)
@@ -61,10 +61,10 @@ async def cmd_tts(client, msg: Message):
         os.makedirs("temp", exist_ok=True)
         tts.save(audio_path)
         await status.delete()
-        await client.send_voice(msg.chat.id, audio_path, caption=f"🎙️ TTS `{lang}`")
+        await client.send_voice(msg.chat.id, audio_path, caption=f"🎙️ Text-to-speech `{lang}`")
         os.remove(audio_path)
     except ImportError:
-        await status.edit("❌ Instala `gTTS`: `pip install gTTS`")
+        await status.edit("❌ Install `gTTS`: `pip install gTTS`")
     except Exception as e:
         await status.edit(f"❌ `{e}`")
 
@@ -76,7 +76,7 @@ async def cmd_cancel(client, msg: Message):
 
     # Verificar si existe una operación activa
     if not request_cancel(user_id):
-        await msg.edit("**No tienes ninguna operación activa.**")
+        await msg.edit("**There is no active operation.**")
         await asyncio.sleep(4)
 
         try:
