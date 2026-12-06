@@ -11,3 +11,11 @@ class Config:
     # opcional 
     MAX_DL_SIZE_GB = float(os.environ.get("MAX_DL_SIZE_GB", "4"))
     MAX_DL_BYTES   = int(MAX_DL_SIZE_GB * 1024 ** 3)
+
+    # Optional automatic media-copy configuration (comma-separated chat IDs).
+    AUTO_COPY_SOURCE_CHAT_IDS = [
+        int(value.strip())
+        for value in os.environ.get("AUTO_COPY_SOURCE_CHAT_IDS", "").split(",")
+        if value.strip()
+    ]
+    AUTO_COPY_DEST_CHAT_ID = int(os.environ.get("AUTO_COPY_DEST_CHAT_ID", "0"))
