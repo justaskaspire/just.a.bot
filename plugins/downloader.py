@@ -1,11 +1,11 @@
 """
-plugins/downloader.py — Descarga de media desde Telegram.
+plugins/downloader.py — Download media from Telegram.
 
 Comandos:
-  .get         — Responde a un mensaje con media: lo descarga y envía aquí.
-                 También acepta .get <url_t.me> para bajar desde otro chat.
+  .get         — Reply to a media message to download it and send it here.
+                 Also accepts .get <url_t.me> to download from another chat.
   .batch <url> <end_id>
-               — Descarga mensajes desde msg_id del URL hasta end_id (máx 50).
+               — Download messages from the URL's msg_id through end_id (max 50).
 
 La descarga solo funciona cuando Telegram permite acceder al contenido.
 Los mensajes con protección de contenido pueden estar restringidos por Telegram.
@@ -95,7 +95,7 @@ async def _send_media(client, chat_id: int, path: str,
                       user_id: int = None):
                           
     if user_id and is_cancelled(user_id):
-        raise OperationCancelled("Cancelado antes de subir")
+        raise OperationCancelled("Cancelled before upload")
     """Sube archivos a Telegram con miniatura y duración para videos."""
     last = [0.0]
 
@@ -155,14 +155,14 @@ async def _download_and_send(client, source_msg: Message,
     # Respect the configured maximum size when Telegram provides a file size.
     if media and media.get("size", 0) > MAX_B:
         await status_msg.edit(
-            f"**Archivo demasiado grande:** `{fmt_bytes(media['size'])}`. "
-            f"Límite configurado: `{fmt_bytes(MAX_B)}`."
+            f"**File is too large:** `{fmt_bytes(media['size'])}`. "
+            f"Configured limit: `{fmt_bytes(MAX_B)}`."
         )
         return False
 
     # ── Text-only message ────────────────────────────────────────────────────
     if not media:
-        text = source_msg.text or source_msg.caption or "(sin contenido)"
+        text = source_msg.text or source_msg.caption or "(no content)"
         prefix = f"📝 **{label}**\n\n" if label else "📝 "
         await status_msg.edit(prefix + text)
         return True
@@ -209,10 +209,10 @@ async def _download_and_send(client, source_msg: Message,
             progress_args=(status_msg, t_dl, last_dl, "Download", fname, user_id),
         )
         if is_cancelled(user_id):
-            raise OperationCancelled("Cancelado tras descarga")
+            raise OperationCancelled("Cancelled after download")
 
         if not downloaded:
-            await status_msg.edit("**download_media devolvió None**")
+            await status_msg.edit("**download_media returned None**")
             return False
             
 
@@ -239,10 +239,10 @@ async def _download_and_send(client, source_msg: Message,
         time_str = f"{m}m {s:02d}s" if m else f"{s}s"
 
         await status_msg.edit(
-            f"**¡Completado!**\n\n"
+            f"**Completed!**\n\n"
             f"Name: `{dl_path.name}`\n"
             f"**Size:** `{fmt_bytes(file_size)}`\n"
-            f"**Time total:** `{time_str}`"
+            f"**Total time:** `{time_str}`"
         )
         await asyncio.sleep(10)
         await status_msg.delete()
@@ -252,30 +252,30 @@ async def _download_and_send(client, source_msg: Message,
         # #aqui: Aquí decides el mensaje según la fase
         phase = get_phase(user_id)
         if not phase:
-            msg = "**Operación cancelada**"
+            msg = "**Operation cancelled**"
         elif phase == "downloading":
-            msg = " **Descarga cancelada**"
+            msg = " **Download cancelled**"
         else:
-            msg = "**Subida cancelada**"
+            msg = "**Upload cancelled**"
 
         await status_msg.edit(msg)
         await asyncio.sleep(2)
         await status_msg.delete()
     
     except FloodWait as e:
-        await status_msg.edit(f" **Flood wait:** espera `{e.value}s` y reintenta.")
+        await status_msg.edit(f" **Flood wait:** wait `{e.value}s` and try again.")
         return False
     except ChannelPrivate:
-        await status_msg.edit("**Canal privado** — únete primero con /jon y después usame")
+        await status_msg.edit("**Private channel** — join the channel first, then try again.")
         return False
     except (PeerIdInvalid, ValueError) as e:
-        await status_msg.edit(f"**Chat no encontrado:** `{e}`")
+        await status_msg.edit(f"**Chat not found:** `{e}`")
         return False
     except RPCError as e:
         await status_msg.edit(f"**Error RPC:** `{e}`")
         return False
     except Exception as e:
-        await status_msg.edit(f"**Error inesperado:** `{e}`")
+        await status_msg.edit(f"**Unexpected error:** `{e}`")
         return False
     finally:
         if user_id:
@@ -323,10 +323,10 @@ async def cmd_get(client, msg: Message):
                 info = parse_tg_url(url)
                 source = await client.get_messages(info["chat_id"], info["msg_id"])
             except Exception as e:
-                note = await client.send_message(dest, f"❌ **Error al resolver URL:** `{e}`")
+                note = await client.send_message(dest, f"❌ **Error resolving URL:** `{e}`")
                 await asyncio.sleep(6); await note.delete(); return
         else:
-            note = await client.send_message(dest, "❌ URL no reconocida. Usa `https://t.me/...`")
+            note = await client.send_message(dest, "❌ Unrecognized URL. Use `https://t.me/...`")
             await asyncio.sleep(6); await note.delete(); return
 
     elif msg.reply_to_message:
@@ -343,20 +343,20 @@ async def cmd_get(client, msg: Message):
     else:
         note = await client.send_message(
             dest,
-            f"❓ **Uso:**\n"
-            f"• Responde a un mensaje con `{P}get`\n"
+            f"❓ **Usage:**\n"
+            f"• Reply to a message with `{P}get`\n"
             f"• `{P}get https://t.me/canal/id`\n"
             f"• `{P}get https://t.me/canal/id nuevo_nombre.mp4`\n"
-            f"• Responde y usa `{P}get nuevo_nombre.mp4`"
+            f"• Reply to a message and use `{P}get nuevo_nombre.mp4`"
         )
         await asyncio.sleep(8); await note.delete(); return
 
     if not source or source.empty:
-        note = await client.send_message(dest, "❌ **Mensaje no encontrado o vacío.**")
+        note = await client.send_message(dest, "❌ **Message not found or empty.**")
         await asyncio.sleep(6); await note.delete(); return
 
     # Post status message and start
-    status = await client.send_message(dest, "🔍 **Analizando mensaje...**")
+    status = await client.send_message(dest, "🔍 **Analyzing message...**")
     await _download_and_send(
         client, source, dest, status,
         custom_name=custom_name
@@ -375,8 +375,8 @@ async def cmd_batch(client, msg: Message):
     if len(args) < 3:
         note = await client.send_message(
             dest,
-            f"❓ **Uso:** `{P}batch https://t.me/canal/start_id end_id`\n"
-            f"Máximo {MAX_R} mensajes por petición."
+            f"❓ **Usage:** `{P}batch https://t.me/canal/start_id end_id`\n"
+            f"Maximum {MAX_R} messages per request."
         )
         await asyncio.sleep(8); await note.delete(); return
 
@@ -385,14 +385,14 @@ async def cmd_batch(client, msg: Message):
         end_id = int(args[2])
         info   = parse_tg_url(url_arg)
     except Exception as e:
-        note = await client.send_message(dest, f"❌ **Argumento inválido:** `{e}`")
+        note = await client.send_message(dest, f"❌ **Invalid argument:** `{e}`")
         await asyncio.sleep(6); await note.delete(); return
 
     start_id = info["msg_id"]
     chat_id  = info["chat_id"]
 
     if end_id < start_id:
-        note = await client.send_message(dest, "❌ **end_id** debe ser ≥ al ID del URL.")
+        note = await client.send_message(dest, "❌ **end_id** must be greater than or equal to the URL message ID.")
         await asyncio.sleep(6); await note.delete(); return
 
     total = min(end_id - start_id + 1, MAX_R)
@@ -400,10 +400,10 @@ async def cmd_batch(client, msg: Message):
 
     status = await client.send_message(
         dest,
-        f"**Descarga por lotes**\n\n"
+        f"**Batch download**\n\n"
         f"**Mensajes:** `{total}`\n"
         f"Chat: `{chat_id}`\n"
-        f"Iniciando..."
+        f"Starting..."
     )
 
     ok = err = 0
@@ -411,9 +411,9 @@ async def cmd_batch(client, msg: Message):
         try:
             source = await client.get_messages(chat_id, mid)
             if source and not source.empty:
-                sub = await client.send_message(dest, f"🔍 `[{i}/{total}]` Analizando msg `{mid}`...")
+                sub = await client.send_message(dest, f"🔍 `[{i}/{total}]` Analyzing message `{mid}`...")
                 succeeded = await _download_and_send(
-                    client, source, dest, sub, label=f"Mensaje {mid}"
+                    client, source, dest, sub, label=f"Message {mid}"
                 )
                 if succeeded:
                     ok += 1
@@ -431,9 +431,9 @@ async def cmd_batch(client, msg: Message):
             await asyncio.sleep(1.5)
 
     await status.edit(
-        f"**Lote completado**\n\n"
+        f"**Batch completed**\n\n"
         f"**OK:** `{ok}`\n"
-        f"**Errores:** `{err}`\n"
+        f"**Errors:** `{err}`\n"
         f"**Total:** `{total}`"
     )
     await asyncio.sleep(15)
