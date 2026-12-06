@@ -27,7 +27,7 @@ def fmt_bytes(n: float) -> str:
 
 def fmt_speed(bps: float) -> str:
     if bps <= 0:
-        return "calculando..."
+        return "calculating..."
     if bps >= 1024 ** 2:
         return f"{bps / 1024**2:.2f} MB/s"
     if bps >= 1024:
