@@ -22,7 +22,7 @@ async def send_copychanne(client, message):
         try:
             await message.copy(chat_id=send_media)
         except Exception as e:
-            print(f"Error tras flood en {message.id}: {e}")
+            print(f"Error after flood wait on {message.id}: {e}")
     except Exception as e:
-        print(f"Error al copiar mensaje {message.id}: {e}")
+        print(f"Error copying message {message.id}: {e}")
 
