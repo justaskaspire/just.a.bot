@@ -8,6 +8,7 @@ from plugins.core import *
 from plugins.downloader import *
 from plugins.Forward import *
 from plugins.tools import *
+from plugins.compressor import *
 
 P = Config.CMD_PREFIX
 
@@ -19,6 +20,7 @@ HELP_TEXT = """
 `{p}get` — Reply to a media message to download it and send it here
 `{p}get <url>` — Download from a t.me link (channels, groups, topics)
 `{p}batch <url> <end_id>` — Download a range of messages
+`{p}compress` — Reply to a video to compress it automatically
 `{p}ren <url> <end_id>` — Forward messages from the linked message ID through end_id
 `{p}renfull <url> <end_id>` — Forward messages INCLUDING the original source attribution
 `{p}cancel` - Cancel an active download or upload 
