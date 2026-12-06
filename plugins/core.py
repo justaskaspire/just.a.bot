@@ -74,26 +74,26 @@ async def cmd_info(client, msg: Message):
         target = await client.get_me()
 
     u = target
-    mention = f"@{u.username}" if u.username else "sin username"
-    name    = f"{u.first_name or ''} {u.last_name or ''}".strip() or "sin nombre"
+    mention = f"@{u.username}" if u.username else "no username"
+    name    = f"{u.first_name or ''} {u.last_name or ''}".strip() or "no name"
     dc      = getattr(u, "dc_id", "?")
-    premium = "Si" if getattr(u, "is_premium", False) else "No"
-    bot_    = "Si" if u.is_bot else "No"
-    deleted = "Si" if u.is_deleted else "No"
-    scam    = "Si" if getattr(u, "is_scam", False) else "No"
-    fake    = "Si" if getattr(u, "is_fake", False) else "No"
+    premium = "Yes" if getattr(u, "is_premium", False) else "No"
+    bot_    = "Yes" if u.is_bot else "No"
+    deleted = "Yes" if u.is_deleted else "No"
+    scam    = "Yes" if getattr(u, "is_scam", False) else "No"
+    fake    = "Yes" if getattr(u, "is_fake", False) else "No"
 
     text = (
-        f"<b><i>INFORMACIÓN DE USUARIO</i><b>\n\n"
+        f"<b><i>USER INFORMATION</i><b>\n\n"
         f"**Nombre:** {name}\n"
         f"**Username:** {mention}\n"
         f"**ID:** `{u.id}`\n"
         f"**DC:** `{dc}`\n"
         f"**Premium:** {premium}\n"
         f"**Bot:** {bot_}\n"
-        f"**Eliminado:** {deleted}\n"
+        f"**Deleted:** {deleted}\n"
         f"**Scam:** {scam}\n"
-        f"**Falso:** {fake}"
+        f"**Fake:** {fake}"
     )
     await msg.edit(text)
 
@@ -117,7 +117,7 @@ async def cmd_sysinfo(_, msg: Message):
 
         text = f"""
 **SYSTEMS INFORMATION**
-<blockquote>**CPU:** {cpu:.1f}% Núcleos: {cpu_nucleo}
+<blockquote>**CPU:** {cpu:.1f}% Cores: {cpu_nucleo}
 **RAM:** {pct_bar(ram.percent)} {ram.percent:.1f}%
 **{fmt_bytes(ram.total)} - {fmt_bytes(ram.available)} Free**
 **Disk:** {pct_bar(ram.percent)} {disk.percent:.1f}%
