@@ -13,11 +13,11 @@ P = Config.CMD_PREFIX
 @app.on_message(filters.me & filters.command("del", prefixes=P))
 async def cmd_del(client, msg: Message):
     """
-    Elimina mensajes de cualquier chat.
+    Delete messages from any chat.
     
     Uso:
-      .del                            - Elimina el mensaje respondido
-      .del <chat_id> <start> <end>    - Elimina rango de mensajes (máx 5,000)
+      .del                            - Delete the replied-to message
+      .del <chat_id> <start> <end>    - Delete a range of messages (máx 5,000)
                                         Ej: .del -100123456789 20 30
     """
     args = msg.text.split()
@@ -46,7 +46,7 @@ async def cmd_del(client, msg: Message):
             if total_mensajes > 5000:
                 note = await client.send_message(
                     msg.chat.id,
-                    f"Límite de **5,000 mensajes** por rango.\n"
+                    f"Maximum **5,000 messages** per range.\n"
                     f"IDs: `{start_id}` → `{end_id}` ({total_mensajes} mensajes)"
                 )
                 await asyncio.sleep(5)
@@ -61,8 +61,8 @@ async def cmd_del(client, msg: Message):
             deleted = 0
             note = await client.send_message(
                 msg.chat.id,
-                f"Eliminando **{total_mensajes}** mensajes...\n"
-                f"Rango: `{start_id}` → `{end_id}`"
+                f"Deleting **{total_mensajes}** messages...\n"
+                f"Range: `{start_id}` → `{end_id}`"
             )
             
             for i in range(0, len(ids), 100):
@@ -75,19 +75,19 @@ async def cmd_del(client, msg: Message):
                     # Actualizar progreso cada 500 mensajes
                     if deleted % 500 == 0:
                         await note.edit(
-                            f"Eliminando... `{deleted}` / `{total_mensajes}` mensajes\n"
-                            f"Progreso: `{deleted/total_mensajes*100:.1f}%`"
+                            f"Deleting... `{deleted}` / `{total_mensajes}` mensajes\n"
+                            f"Progress: `{deleted/total_mensajes*100:.1f}%`"
                         )
                         
                 except Exception as e:
                     await client.send_message(
                         msg.chat.id,
-                        f" Error eliminando lote: `{e}`"
+                        f" Error deleting batch: `{e}`"
                     )
             
             await note.edit(
-                f"Eliminados **{deleted}** mensajes\n"
-                f"Rango: `{start_id}` → `{end_id}`\n"
+                f"Deleted **{deleted}** mensajes\n"
+                f"Range: `{start_id}` → `{end_id}`\n"
                 f"Chat: `{chat_id}`"
             )
             await asyncio.sleep(5)
@@ -96,7 +96,7 @@ async def cmd_del(client, msg: Message):
             return
             
         except ValueError:
-            await msg.edit("❌ IDs inválidos. Usa números. Ej: `.del -100123456789 20 30`")
+            await msg.edit("❌ Invalid IDs. Use numbers. Ej: `.del -100123456789 20 30`")
             await asyncio.sleep(5)
             await msg.delete()
             return
@@ -104,17 +104,17 @@ async def cmd_del(client, msg: Message):
     # ── Caso 3: Sin argumentos ni respuesta ──────────────────────────────
     if len(args) == 1 and not msg.reply_to_message:
         help_text = """
-**Cómo usar .del:**
+**How to use .del:**
 
-**Eliminar mensaje respondido:**
+**Delete the replied-to message:**
    `.del`
 
-**Eliminar rango de mensajes (máx 5,000):**
+**Delete a message range (max 5,000):**
    `.del -100123456789 20 30`
    `.del -100123456789 30 20`  (también funciona)
 
-**Cómo obtener el chat_id:**
-   `.id`  - Muestra el ID del chat actual
+**How to get the chat_id:**
+   `.id`  - Shows the current chat ID
         """
         await msg.edit(help_text)
         await asyncio.sleep(10)
@@ -128,7 +128,7 @@ async def cmd_save(client, msg: Message):
     await msg.delete()
 
     if not msg.reply_to_message:
-        note = await client.send_message(msg.chat.id, "❓ Responde a un mensaje para guardarlo.")
+        note = await client.send_message(msg.chat.id, "❓ Reply to a message to save it.")
         await asyncio.sleep(5)
         await note.delete()
         return
@@ -138,19 +138,19 @@ async def cmd_save(client, msg: Message):
 
     try:
         await client.forward_messages("me", msg.chat.id, r.id)
-        note = await client.send_message(msg.chat.id, "**Guardado** en Mensajes Guardados.")
+        note = await client.send_message(msg.chat.id, "**Saved** to Saved Messages.")
     except Exception as e:
         # If forward is blocked, copy as document/photo/text
         try:
             if r.media:
                 await client.copy_message("me", msg.chat.id, r.id)
             else:
-                text = r.text or r.caption or "(mensaje vacío)"
+                text = r.text or r.caption or "(empty message)"
                 from_user = r.from_user
-                name = (from_user.first_name or "?") if from_user else "Canal"
-                header = f"Guardado de **{name}** en `{msg.chat.title or 'chat privado'}`\n\n"
+                name = (from_user.first_name or "?") if from_user else "Channel"
+                header = f"Saved from **{name}** en `{msg.chat.title or 'private chat'}`\n\n"
                 await client.send_message("me", header + text)
-            note = await client.send_message(msg.chat.id, "**Copiado** a Mensajes Guardados.")
+            note = await client.send_message(msg.chat.id, "**Copied** to Saved Messages.")
         except Exception as e2:
             note = await client.send_message(msg.chat.id, f"Error: `{e2}`")
 
@@ -166,7 +166,7 @@ async def cmd_pin(client, msg: Message):
         return
     try:
         await msg.reply_to_message.pin(disable_notification=False)
-        note = await client.send_message(msg.chat.id, "**Mensaje fijado.**")
+        note = await client.send_message(msg.chat.id, "**Message pinned.**")
         await asyncio.sleep(4)
         await note.delete()
     except RPCError as e:
@@ -182,13 +182,13 @@ async def cmd_unpin(client, msg: Message):
     if not msg.reply_to_message:
         try:
             await client.unpin_all_chat_messages(msg.chat.id)
-            note = await client.send_message(msg.chat.id, " **Todos los mensajes desfijados.**")
+            note = await client.send_message(msg.chat.id, " **All messages unpinned.**")
         except RPCError as e:
             note = await client.send_message(msg.chat.id, f"❌ `{e}`")
     else:
         try:
             await client.unpin_chat_message(msg.chat.id, msg.reply_to_message.id)
-            note = await client.send_message(msg.chat.id, " **Mensaje desfijado.**")
+            note = await client.send_message(msg.chat.id, " **Message unpinned.**")
         except RPCError as e:
             note = await client.send_message(msg.chat.id, f"❌ `{e}`")
     await asyncio.sleep(4)
