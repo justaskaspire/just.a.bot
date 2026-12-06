@@ -142,6 +142,17 @@ async def _send_media(client, chat_id: int, path: str,
     )
 
 
+async def _warm_private_peer(client, chat_id: int) -> bool:
+    """Load a private channel peer into Pyrogram's session cache."""
+    if not isinstance(chat_id, int) or not str(chat_id).startswith("-100"):
+        return True
+
+    async for dialog in client.get_dialogs():
+        if dialog.chat.id == chat_id:
+            return True
+    return False
+
+
 async def _download_and_send(client, source_msg: Message,
                               dest_chat: int, status_msg: Message,
                               label: str = "",
@@ -321,6 +332,11 @@ async def cmd_get(client, msg: Message):
         if url:
             try:
                 info = parse_tg_url(url)
+                if not await _warm_private_peer(client, info["chat_id"]):
+                    raise ValueError(
+                        "This private channel was not found in the account's dialogs. "
+                        "Make sure the userbot account has joined the channel."
+                    )
                 source = await client.get_messages(info["chat_id"], info["msg_id"])
             except Exception as e:
                 note = await client.send_message(dest, f"❌ **Error resolving URL:** `{e}`")
@@ -337,6 +353,11 @@ async def cmd_get(client, msg: Message):
             if url:
                 try:
                     info = parse_tg_url(url)
+                    if not await _warm_private_peer(client, info["chat_id"]):
+                        raise ValueError(
+                            "This private channel was not found in the account's dialogs. "
+                            "Make sure the userbot account has joined the channel."
+                        )
                     source = await client.get_messages(info["chat_id"], info["msg_id"])
                 except Exception:
                     pass
@@ -384,6 +405,11 @@ async def cmd_batch(client, msg: Message):
     try:
         end_id = int(args[2])
         info   = parse_tg_url(url_arg)
+        if not await _warm_private_peer(client, info["chat_id"]):
+            raise ValueError(
+                "This private channel was not found in the account's dialogs. "
+                "Make sure the userbot account has joined the channel."
+            )
     except Exception as e:
         note = await client.send_message(dest, f"❌ **Invalid argument:** `{e}`")
         await asyncio.sleep(6); await note.delete(); return
