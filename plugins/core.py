@@ -85,7 +85,7 @@ async def cmd_info(client, msg: Message):
 
     text = (
         f"<b><i>USER INFORMATION</i><b>\n\n"
-        f"**Nombre:** {name}\n"
+        f"**Name:** {name}\n"
         f"**Username:** {mention}\n"
         f"**ID:** `{u.id}`\n"
         f"**DC:** `{dc}`\n"
