@@ -1,0 +1,7 @@
+kurigram
+tgcrypto
+aiohttp
+python-dotenv
+aiofiles
+psutil
+gTTS
