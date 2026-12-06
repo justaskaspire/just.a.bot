@@ -3,16 +3,13 @@ from pyrogram.filters import chat, media, video, photo
 from pyrogram.types import Message
 from pyrogram.errors import FloodWait
 from bot import app
-from config import Config 
+from config import Config
 import asyncio
 
 
-# Aquí marcamos el canal o grupo destinatario con su id, o puede ser un user
-send_media = -100
-# Aquí copia los mensajes .media automáticamente y lo envía a la variable send_media
-reply_channel = [
-    -100
-    -    ]
+# Configure these IDs in .env. Empty source IDs keep this optional feature inactive.
+send_media = Config.AUTO_COPY_DEST_CHAT_ID
+reply_channel = Config.AUTO_COPY_SOURCE_CHAT_IDS
 
 # Handle para enviar automáticamente cualquier mensaje de multimedia al canal, grupo o usuarios destinatario 
 @app.on_message(chat(reply_channel) & media)
