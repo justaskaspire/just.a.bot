@@ -15,7 +15,7 @@ from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
 )
-from utils.helpers import get_media_info, safe_filename
+from utils.helpers import get_media_info
 from utils.progress import fmt_bytes, progress_cb
 
 P = Config.CMD_PREFIX
