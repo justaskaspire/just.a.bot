@@ -1,7 +1,6 @@
 """Split a replied-to video into shorter, independently playable MP4 clips."""
 import asyncio
 import math
-import os
 import re
 import shutil
 import time
@@ -192,7 +191,7 @@ async def cmd_split(client, msg: Message):
             "-nostats",
             str(output_pattern),
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
         )
 
         last_edit = 0.0
@@ -218,16 +217,12 @@ async def cmd_split(client, msg: Message):
                         "Send `.cancel` to stop."
                     )
 
-        stderr = await process.stderr.read()
         return_code = await process.wait()
         if return_code != 0:
-            detail = stderr.decode(errors="replace").strip()
-            if "could not find tag" in detail.lower() or "codec" in detail.lower():
-                raise RuntimeError(
-                    "This video's codec cannot be placed into MP4 without re-encoding. "
-                    "No lower-quality conversion was attempted."
-                )
-            raise RuntimeError(detail[:700] or "FFmpeg could not split this video.")
+            raise RuntimeError(
+                "FFmpeg could not split this video. Its codec or container may be incompatible "
+                "with MP4 stream-copy splitting; no re-encoding was attempted."
+            )
 
         parts = sorted(work_dir.glob("part_*.mp4"))
         if not parts:
