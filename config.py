@@ -8,9 +8,10 @@ class Config:
     API_HASH       = os.environ.get("API_HASH", "")
     SESSION_STRING = os.environ.get("SESSION_STRING", "")
     CMD_PREFIX     = os.environ.get("CMD_PREFIX", ".")
-    # opcional 
+    # opcional
     MAX_DL_SIZE_GB = float(os.environ.get("MAX_DL_SIZE_GB", "4"))
     MAX_DL_BYTES   = int(MAX_DL_SIZE_GB * 1024 ** 3)
+    DISK_ALERT_INTERVAL_SECONDS = int(os.environ.get("DISK_ALERT_INTERVAL_SECONDS", "300"))
 
     # Optional automatic media-copy configuration (comma-separated chat IDs).
     AUTO_COPY_SOURCE_CHAT_IDS = [
