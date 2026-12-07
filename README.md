@@ -1,11 +1,13 @@
 # just.a.bot
 
-A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com/Levonew-LVR/Userbot-by-levo), copied with permission from the original author. This repository starts from the upstream source and will be developed independently. FFmpeg processing is currently disabled; automatic large-file splitting and generated video thumbnails are temporarily unavailable.
+A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com/Levonew-LVR/Userbot-by-levo), copied with permission from the original author. This repository starts from the upstream source and is developed independently.
 
 ## Current features
 
 - Download media from a replied-to message or supported Telegram message links.
 - Batch media downloads.
+- Split a replied-to video into independently playable clips using `.split <minutes>` (for example, `.split 10` creates clips of about 10 minutes each).
+- Compress videos using FFmpeg.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
 - Chat utilities: delete, save, pin and unpin.
@@ -13,15 +15,18 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Text-to-speech.
 - Optional automatic media copying from configured chats.
 
+**Video splitting notes:** Splitting uses FFmpeg stream copy, so it does not re-encode or intentionally reduce video/audio quality. Clip boundaries follow keyframes and may not land on the exact requested second. Some source codecs cannot be muxed into MP4 without re-encoding; in that case the command reports an error rather than silently lowering quality. FFmpeg and FFprobe must be installed on the hosting environment.
+
 **Important:** Telegram may restrict access to protected content. This project does not bypass Telegram's content-protection restrictions; commands can fail when Telegram does not permit an operation.
 
 ## Setup
 
 1. Install Python.
-2. Install dependencies: `pip install -r requirements.txt`
-3. Copy `.env.example` to `.env` and fill in your own Telegram API credentials.
-4. Generate a session string with `python session.py`.
-5. Put the generated session string in `.env`, then start with `python main.py`.
+2. Install FFmpeg and FFprobe on the host.
+3. Install Python dependencies: `pip install -r requirements.txt`
+4. Copy `.env.example` to `.env` and fill in your own Telegram API credentials.
+5. Generate a session string with `python session.py`.
+6. Put the generated session string in `.env`, then start with `python main.py`.
 
 Never commit `.env`, `session_string.txt`, or any Telegram session file. A session string grants access to your Telegram account.
 
