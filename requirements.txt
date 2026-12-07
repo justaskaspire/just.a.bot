@@ -5,3 +5,5 @@ python-dotenv
 aiofiles
 psutil
 gTTS
+argostranslate
+langdetect
