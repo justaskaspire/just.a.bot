@@ -32,6 +32,7 @@ HELP_TEXT = """
 `{p}id` — Chat/message/user ID
 `{p}info [@user]` — User information
 `{p}status` — VPS statistics
+`{p}clear_storage` — Delete stale temporary files (older than 24 hours)
 
 <b>CHAT</b>
 `{p}del` — Delete the replied-to message or a message range
