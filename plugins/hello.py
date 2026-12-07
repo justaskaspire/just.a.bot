@@ -13,9 +13,8 @@ from plugins.splitter import *
 
 P = Config.CMD_PREFIX
 
-# ── .help ─────────────────────────────────────────────────────────────────────
 HELP_TEXT = """
-<b>USERBOT  COMMANDS</b>
+<b>USERBOT COMMANDS</b>
 
 <b>DOWNLOADING</b>
 `{p}get` — Reply to a media message to download it and send it here
@@ -23,16 +22,18 @@ HELP_TEXT = """
 `{p}batch <url> <end_id>` — Download a range of messages
 `{p}compress` — Reply to a video to compress it automatically
 `{p}split <minutes>` — Split the entire replied video into clips of that many minutes
-`{p}ren <url> <end_id>` — Forward messages from the linked message ID through end_id
-`{p}renfull <url> <end_id>` — Forward messages INCLUDING the original source attribution
+`{p}ren <url> <end_id>` — Forward messages from the linked message ID
+`{p}renfull <url> <end_id>` — Forward messages with original source attribution
 `{p}cancel` — Cancel an active operation
 
 <b>CORE</b>
-`{p}ping` — Latency
+`{p}ping` — Telegram latency
 `{p}id` — Chat/message/user ID
 `{p}info [@user]` — User information
-`{p}status` — VPS statistics
-`{p}clear_storage` — Delete stale temporary files (older than 24 hours)
+`{p}status` — Detailed system and bot resource report
+`{p}live_status` — Live system monitor (refreshes every 5 seconds)
+`{p}stop_status` — Stop the live system monitor
+`{p}clear_storage` — Delete ALL contents inside temp/
 
 <b>CHAT</b>
 `{p}del` — Delete the replied-to message or a message range
