@@ -11,6 +11,7 @@ import time
 import platform
 import datetime
 import asyncio
+from pathlib import Path
 
 from pyrogram import filters
 from pyrogram.types import Message
@@ -136,3 +137,57 @@ Time active {uptime_str}</blockquote>
     await msg.edit(text)
 
 
+
+
+# ── .clear_storage ────────────────────────────────────────────────────────────
+@app.on_message(filters.me & filters.command("clear_storage", prefixes=P))
+async def cmd_clear_storage(_, msg: Message):
+    """Delete only stale files inside temp/, leaving recent/active work untouched."""
+    temp_dir = Path("temp")
+    cutoff = time.time() - (24 * 60 * 60)
+    deleted_files = 0
+    freed_bytes = 0
+    errors = 0
+
+    await msg.edit("🧹 Checking temporary storage...")
+
+    try:
+        temp_dir.mkdir(parents=True, exist_ok=True)
+
+        # Only files older than 24 hours are eligible. Never follow or delete symlinks.
+        paths = sorted(
+            temp_dir.rglob("*"),
+            key=lambda item: len(item.parts),
+            reverse=True,
+        )
+        for path in paths:
+            try:
+                if path.is_symlink():
+                    continue
+                if path.is_file():
+                    stat = path.stat()
+                    if stat.st_mtime < cutoff:
+                        size = stat.st_size
+                        path.unlink()
+                        deleted_files += 1
+                        freed_bytes += size
+                elif path.is_dir():
+                    # Remove folders only when empty; recent files keep their folders safe.
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        pass
+            except OSError:
+                errors += 1
+
+        await msg.edit(
+            "🧹 **Storage cleanup complete**\\n\\n"
+            f"Files deleted: `{deleted_files}`\\n"
+            f"Space freed: `{fmt_bytes(freed_bytes)}`\\n"
+            "Safety: files newer than 24 hours were kept.\\n"
+            f"Cleanup errors: `{errors}`"
+        )
+    except OSError as exc:
+        await msg.edit(
+            f"❌ Could not clean temporary storage: `{str(exc)[:300]}`"
+        )
