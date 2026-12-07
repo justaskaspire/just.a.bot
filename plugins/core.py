@@ -144,12 +144,21 @@ async def cmd_info(client, msg: Message):
             return
     else:
         target = await client.get_me()
-    u = target
-    name = f"{u.first_name or ''} {u.last_name or ''}".strip() or "no name"
-    await msg.edit(
-        f"**USER INFORMATION**\n\nName: {name}\nUsername: @{u.username}" if u.username else f"**USER INFORMATION**\n\nName: {name}\nUsername: no username"
-    )
 
+    u = target
+    mention = f"@{u.username}" if u.username else "no username"
+    name = f"{u.first_name or ''} {u.last_name or ''}".strip() or "no name"
+    dc = getattr(u, "dc_id", "?")
+    premium = "Yes" if getattr(u, "is_premium", False) else "No"
+    bot_flag = "Yes" if u.is_bot else "No"
+    deleted = "Yes" if u.is_deleted else "No"
+    scam = "Yes" if getattr(u, "is_scam", False) else "No"
+    fake = "Yes" if getattr(u, "is_fake", False) else "No"
+    await msg.edit(
+        f"**USER INFORMATION**\n\nName: {name}\nUsername: {mention}\n"
+        f"ID: {u.id}\nDC: {dc}\nPremium: {premium}\nBot: {bot_flag}\n"
+        f"Deleted: {deleted}\nScam: {scam}\nFake: {fake}"
+    )
 
 @app.on_message(filters.me & filters.command("status", prefixes=P))
 async def cmd_status(_, msg: Message):
@@ -163,7 +172,7 @@ async def cmd_status(_, msg: Message):
 async def cmd_live_status(client, msg: Message):
     user_id = client.me.id
     existing = LIVE_STATUS_TASKS.get(user_id)
-    if existing and not existing.done():
+    if existing and not existing.is_set():
         await msg.edit("A live status monitor is already running. Use .stop_status to stop it.")
         return
     stop_event = asyncio.Event()
