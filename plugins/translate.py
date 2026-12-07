@@ -118,13 +118,14 @@ async def cmd_translate(client, msg: Message):
         return
 
     source_code = None
-    if len(args) >= 3 and len(args[1]) in (2, 3) and len(args[2]) in (2, 3):
+    if len(args) >= 4 and len(args[1]) in (2, 3) and len(args[2]) in (2, 3):
         source_code = _normalize_language(args[1])
         target_code = _normalize_language(args[2])
         text = args[3] if len(args) == 4 else ""
     else:
         target_code = _normalize_language(args[1])
-        text = args[2] if len(args) >= 3 else ""
+        remainder = (msg.text or "").split(None, 2)
+        text = remainder[2] if len(remainder) >= 3 else ""
 
     if not text and msg.reply_to_message:
         replied = msg.reply_to_message
