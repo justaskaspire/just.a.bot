@@ -10,6 +10,8 @@ from plugins.Forward import *
 from plugins.tools import *
 from plugins.compressor import *
 from plugins.splitter import *
+from plugins.translate import *
+from plugins.trim import *
 
 P = Config.CMD_PREFIX
 
@@ -22,6 +24,8 @@ HELP_TEXT = """
 `{p}batch <url> <end_id>` — Download a range of messages
 `{p}compress` — Reply to a video to compress it automatically
 `{p}split <minutes>` — Split the entire replied video into clips of that many minutes
+`{p}trim <start> <end>` — Trim a replied video (stream copy)
+`{p}trim exact <start> <end>` — Trim with precise re-encoding
 `{p}ren <url> <end_id>` — Forward messages from the linked message ID
 `{p}renfull <url> <end_id>` — Forward messages with original source attribution
 `{p}cancel` — Cancel an active operation
@@ -42,6 +46,8 @@ HELP_TEXT = """
 `{p}unpin` — Unpin the replied-to message
 
 <b>TOOLS</b>
+`{p}translate <target>` — Translate a reply or supplied text offline
+`{p}translate install <source> <target>` — Install a free offline language model
 `{p}tts <language> <text>` — Text to speech
 """.strip()
 
