@@ -19,6 +19,7 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.progress import fmt_bytes
+from utils.cancel_state import get_phase
 from datetime import datetime
 
 START_TIME = time.time()
@@ -141,8 +142,16 @@ Time active {uptime_str}</blockquote>
 
 # ── .clear_storage ────────────────────────────────────────────────────────────
 @app.on_message(filters.me & filters.command("clear_storage", prefixes=P))
-async def cmd_clear_storage(_, msg: Message):
+async def cmd_clear_storage(client, msg: Message):
     """Delete only stale files inside temp/, leaving recent/active work untouched."""
+    active_phase = get_phase(client.me.id)
+    if active_phase:
+        await msg.edit(
+            f"⚠️ Storage cleanup paused: an operation is currently {active_phase}. "
+            "Try again after it finishes."
+        )
+        return
+
     temp_dir = Path("temp")
     cutoff = time.time() - (24 * 60 * 60)
     deleted_files = 0
@@ -181,10 +190,10 @@ async def cmd_clear_storage(_, msg: Message):
                 errors += 1
 
         await msg.edit(
-            "🧹 **Storage cleanup complete**\\n\\n"
-            f"Files deleted: `{deleted_files}`\\n"
-            f"Space freed: `{fmt_bytes(freed_bytes)}`\\n"
-            "Safety: files newer than 24 hours were kept.\\n"
+            "🧹 **Storage cleanup complete**\n\n"
+            f"Files deleted: `{deleted_files}`\n"
+            f"Space freed: `{fmt_bytes(freed_bytes)}`\n"
+            "Safety: files newer than 24 hours were kept.\n"
             f"Cleanup errors: `{errors}`"
         )
     except OSError as exc:
