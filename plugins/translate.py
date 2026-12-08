@@ -1,14 +1,13 @@
-"""Online message translation through community LibreTranslate mirrors.
+"""Online message translation through MyMemory.
 
-Uses only aiohttp (already required by the bot). No local models or language
-packs are downloaded. Public community mirrors are independently operated and
-may be unavailable, rate-limited, or change their policies.
+Source-language detection is local and lightweight (langdetect); translation is
+online only. MyMemory accepts at most 500 UTF-8 bytes per request.
 """
 import asyncio
 import html
-import os
 
 import aiohttp
+from langdetect import DetectorFactory, LangDetectException, detect
 from pyrogram import filters
 from pyrogram.types import Message
 
@@ -16,79 +15,126 @@ from bot import app
 from config import Config
 
 P = Config.CMD_PREFIX
-DEFAULT_ENDPOINTS = (
-    "https://translate.cutie.dating",
-    "https://translate.fedilab.app",
-)
-# Optional comma-separated override, e.g. LIBRETRANSLATE_URLS=https://host1,https://host2
-TRANSLATE_ENDPOINTS = tuple(
-    endpoint.strip().rstrip("/")
-    for endpoint in os.getenv("LIBRETRANSLATE_URLS", "").split(",")
-    if endpoint.strip()
-) or DEFAULT_ENDPOINTS
+API_URL = "https://api.mymemory.translated.net/get"
 MAX_INPUT_CHARS = 4500
-REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=18, connect=7)
+MAX_REQUEST_BYTES = 480
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=15, connect=7)
+DetectorFactory.seed = 0
 
 
 class TranslationError(RuntimeError):
-    """All configured translation mirrors failed."""
+    """MyMemory request or translation failed."""
 
 
-async def _translate_text(text: str, target: str) -> tuple[str, str | None, str]:
-    payload = {"q": text, "source": "auto", "target": target, "format": "text"}
-    failures = []
+def _detect_source(text: str) -> str:
+    try:
+        language = detect(text)
+    except LangDetectException as exc:
+        raise TranslationError(
+            "Could not identify the message language. Try a longer text."
+        ) from exc
 
+    # MyMemory uses standard language codes; normalize common detector variants.
+    aliases = {
+        "zh-cn": "zh-CN",
+        "zh-tw": "zh-TW",
+        "iw": "he",
+        "in": "id",
+    }
+    return aliases.get(language.lower(), language)
+
+
+def _split_utf8(text: str, max_bytes: int = MAX_REQUEST_BYTES) -> list[str]:
+    """Split on word boundaries while keeping each request below MyMemory's limit."""
+    chunks = []
+    remaining = text.strip()
+
+    while remaining:
+        if len(remaining.encode("utf-8")) <= max_bytes:
+            chunks.append(remaining)
+            break
+
+        piece = ""
+        last_space = -1
+        for index, char in enumerate(remaining):
+            candidate = piece + char
+            if len(candidate.encode("utf-8")) > max_bytes:
+                break
+            piece = candidate
+            if char.isspace():
+                last_space = index
+
+        if not piece:
+            raise TranslationError("A character exceeds the provider's request limit.")
+        if len(piece) < len(remaining) and last_space > 0:
+            piece = remaining[:last_space].rstrip()
+            consumed = last_space
+        else:
+            consumed = len(piece)
+
+        chunks.append(piece)
+        remaining = remaining[consumed:].lstrip()
+
+    return chunks
+
+
+async def _translate_chunk(
+    session: aiohttp.ClientSession, text: str, source: str, target: str
+) -> str:
+    params = {
+        "q": text,
+        "langpair": f"{source}|{target}",
+        "mt": "1",
+    }
+    try:
+        async with session.get(API_URL, params=params) as response:
+            if response.status == 429:
+                raise TranslationError("MyMemory rate limit reached. Try again later.")
+            if response.status != 200:
+                raise TranslationError(f"MyMemory returned HTTP {response.status}.")
+            data = await response.json(content_type=None)
+    except asyncio.TimeoutError as exc:
+        raise TranslationError("MyMemory request timed out.") from exc
+    except aiohttp.ClientError as exc:
+        raise TranslationError("Could not connect to MyMemory.") from exc
+    except (ValueError, aiohttp.ContentTypeError) as exc:
+        raise TranslationError("MyMemory returned an invalid response.") from exc
+
+    if not isinstance(data, dict):
+        raise TranslationError("MyMemory returned an unexpected response.")
+    if data.get("quotaFinished"):
+        raise TranslationError("MyMemory daily free quota has been used up.")
+
+    status = data.get("responseStatus")
+    if status != 200:
+        detail = str(data.get("responseDetails") or "Translation was rejected.")
+        raise TranslationError(detail[:180])
+
+    translated = (data.get("responseData") or {}).get("translatedText")
+    if not isinstance(translated, str) or not translated.strip():
+        raise TranslationError("MyMemory returned an empty translation.")
+    return translated.strip()
+
+
+async def _translate_text(text: str, target: str) -> tuple[str, str]:
+    source = _detect_source(text)
+    if source.lower() == target.lower():
+        return text, source
+
+    chunks = _split_utf8(text)
+    translated_chunks = []
     async with aiohttp.ClientSession(
         timeout=REQUEST_TIMEOUT,
-        headers={"Accept": "application/json", "Content-Type": "application/json"},
+        headers={"Accept": "application/json"},
     ) as session:
-        for endpoint in TRANSLATE_ENDPOINTS:
-            try:
-                async with session.post(f"{endpoint}/translate", json=payload) as response:
-                    if response.status == 429:
-                        failures.append(f"{endpoint}: rate limited (HTTP 429)")
-                        continue
-                    if response.status in (401, 403):
-                        failures.append(f"{endpoint}: access denied (HTTP {response.status})")
-                        continue
-                    if response.status >= 500:
-                        failures.append(f"{endpoint}: server error (HTTP {response.status})")
-                        continue
-                    if response.status != 200:
-                        body = (await response.text())[:160]
-                        failures.append(f"{endpoint}: HTTP {response.status}: {body}")
-                        continue
+        for index, chunk in enumerate(chunks):
+            if index:
+                await asyncio.sleep(0.35)
+            translated_chunks.append(
+                await _translate_chunk(session, chunk, source, target)
+            )
 
-                    try:
-                        data = await response.json(content_type=None)
-                    except (ValueError, aiohttp.ContentTypeError):
-                        failures.append(f"{endpoint}: invalid JSON response")
-                        continue
-
-                    if not isinstance(data, dict):
-                        failures.append(f"{endpoint}: unexpected response format")
-                        continue
-                    translated = data.get("translatedText")
-                    if not isinstance(translated, str) or not translated.strip():
-                        error = data.get("error")
-                        failures.append(f"{endpoint}: {str(error or 'empty translation')[:120]}")
-                        continue
-
-                    detected_data = data.get("detectedLanguage") or {}
-                    detected = (
-                        detected_data.get("language")
-                        if isinstance(detected_data, dict)
-                        else None
-                    )
-                    return translated.strip(), detected, endpoint
-
-            except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-                failures.append(f"{endpoint}: {type(exc).__name__}")
-
-    details = "; ".join(failures)
-    raise TranslationError(
-        "All LibreTranslate mirrors failed. " + (details or "No usable endpoint.")
-    )
+    return " ".join(translated_chunks), source
 
 
 @app.on_message(filters.me & filters.command("translate", prefixes=P))
@@ -121,16 +167,12 @@ async def cmd_translate(_, msg: Message):
         )
         return
 
-    await msg.edit("🌐 Translating with LibreTranslate...")
+    await msg.edit("🌐 Translating with MyMemory...")
     try:
-        translated, detected, endpoint = await _translate_text(source_text, target)
-        language_note = (
-            f"\n\nDetected: <code>{html.escape(detected)}</code>"
-            if detected else ""
-        )
+        translated, detected = await _translate_text(source_text, target)
+        language_note = f"\n\nDetected: <code>{html.escape(detected)}</code>"
         heading = "🇷🇺 Russian translation" if target == "ru" else "🇬🇧 English translation"
-        safe_translation = html.escape(translated)
-        output = f"<b>{heading}</b>{language_note}\n\n{safe_translation}"
+        output = f"<b>{heading}</b>{language_note}\n\n{html.escape(translated)}"
         if len(output) > 4096:
             shortened = translated
             while len(html.escape(shortened)) > 3800:
@@ -142,7 +184,5 @@ async def cmd_translate(_, msg: Message):
         await msg.edit(output, parse_mode="html", disable_web_page_preview=True)
     except TranslationError as exc:
         await msg.edit(f"❌ {html.escape(str(exc))[:900]}")
-    except (aiohttp.ClientError, asyncio.TimeoutError):
-        await msg.edit("❌ Could not reach the translation mirrors. Check the connection and try again.")
     except Exception as exc:
         await msg.edit(f"❌ Translation failed: {html.escape(str(exc)[:250])}")
