@@ -138,48 +138,67 @@ async def cmd_compress(client, msg: Message):
         await status.edit(
             "⚙️ Compressing video...\n"
             f"{make_bar(0)} **0.0%**\n"
-            "Output: 640×360 | 23 FPS | CRF 26 | AAC 60 kbps | MP4\n"
+            "Output: 640×360 | 23 FPS | 225 kbps video | AAC 60 kbps | MP4\n"
             "You can send `.cancel` to stop."
         )
 
-        # Fit the video inside 640×360 without stretching; pad with black bars if needed.
-        process = await asyncio.create_subprocess_exec(
-            ffmpeg, "-y", "-i", str(actual_input),
-            "-map", "0:v:0", "-map", "0:a:0?",
-            "-vf", "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "60k", "-f", "mp4",
-            "-movflags", "+faststart",
-            "-progress", "pipe:1", "-nostats",
-            str(output_path),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
+        # Two-pass average-bitrate encoding targets a predictable file size.
+        # 225 kbps video + 60 kbps audio is approximately 2.4 MB for a 68-second clip.
+        pass_log = work_dir / "ffmpeg2pass"
+        video_filter = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23"
 
-        last_edit = 0.0
-        while True:
-            line = await process.stdout.readline()
-            if not line:
-                break
-            if is_cancelled(user_id):
-                process.terminate()
-                await process.wait()
-                raise OperationCancelled()
-            if line.startswith(b"out_time_ms="):
-                now = time.time()
-                if now - last_edit >= 6:
-                    last_edit = now
-                    elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[-1] or 0)
-                    percent = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
-                    await status.edit(
-                        "⚙️ Compressing video...\n"
-                        f"{make_bar(percent)} **{percent:.1f}%**\n"
-                        "Output: 640×360 | 23 FPS | CRF 26 | AAC 60 kbps | MP4\n"
-                        "Send `.cancel` to stop."
-                    )
-        return_code = await process.wait()
-        if return_code != 0 or not output_path.exists() or output_path.stat().st_size == 0:
-            raise RuntimeError("FFmpeg could not compress this video. It may use an unsupported codec.")
+        for encode_pass in (1, 2):
+            args = [
+                ffmpeg, "-y", "-i", str(actual_input),
+                "-map", "0:v:0",
+                "-vf", video_filter,
+                "-c:v", "libx264", "-preset", "veryfast",
+                "-b:v", "225k", "-pix_fmt", "yuv420p",
+                "-pass", str(encode_pass), "-passlogfile", str(pass_log),
+            ]
+            if encode_pass == 1:
+                args += ["-an", "-f", "null", os.devnull]
+            else:
+                args += [
+                    "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
+                    "-f", "mp4", "-movflags", "+faststart", str(output_path),
+                ]
+            args += ["-progress", "pipe:1", "-nostats"]
+
+            process = await asyncio.create_subprocess_exec(
+                *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+
+            last_edit = 0.0
+            while True:
+                line = await process.stdout.readline()
+                if not line:
+                    break
+                if is_cancelled(user_id):
+                    process.terminate()
+                    await process.wait()
+                    raise OperationCancelled()
+                if line.startswith(b"out_time_ms="):
+                    now = time.time()
+                    if now - last_edit >= 6:
+                        last_edit = now
+                        elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[-1] or 0)
+                        pass_progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
+                        overall_progress = (encode_pass - 1) * 50 + pass_progress * 0.5
+                        await status.edit(
+                            "⚙️ Compressing video (2-pass)...\\n"
+                            f"{make_bar(overall_progress)} **{overall_progress:.1f}%**\\n"
+                            "Output: 640×360 | 23 FPS | 225 kbps video | AAC 60 kbps | MP4\\n"
+                            "Send \\x60.cancel\\x60 to stop."
+                        )
+            return_code = await process.wait()
+            if return_code != 0:
+                raise RuntimeError(f"FFmpeg encoding pass {encode_pass} failed.")
+
+        if not output_path.exists() or output_path.stat().st_size == 0:
+            raise RuntimeError("FFmpeg did not create a valid compressed video.")
 
         compressed_size = output_path.stat().st_size
         await status.edit(f"⚙️ Compression complete\n{make_bar(100)} **100.0%**")
