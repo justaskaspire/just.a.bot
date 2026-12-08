@@ -52,49 +52,194 @@ def _temp_usage():
     return total, count
 
 
-def _system_report():
-    cpu = psutil.cpu_percent(interval=None)
-    cores = psutil.cpu_count(logical=True) or "?"
-    freq = psutil.cpu_freq()
-    ram = psutil.virtual_memory()
-    disk = psutil.disk_usage("/")
-    process = psutil.Process(os.getpid())
+# Bothosting Spark/free-plan allocation supplied by the owner.
+# Disk quota usage is deliberately NOT inferred from host filesystem statistics.
+PLAN_RAM_BYTES = 256 * 1024 * 1024
+PLAN_DISK_BYTES = 512 * 1024 * 1024
+_last_cpu_sample = None
+
+
+def _read_first(paths):
+    for path in paths:
+        try:
+            with open(path, "r", encoding="ascii") as f:
+                value = f.read().strip()
+            if value:
+                return value
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _cgroup_memory():
+    # cgroup v2
+    current = _read_first(("/sys/fs/cgroup/memory.current",))
+    limit = _read_first(("/sys/fs/cgroup/memory.max",))
+    if current and limit and limit != "max":
+        try:
+            used, total = int(current), int(limit)
+            if 0 < total < (1 << 60):
+                return used, total
+        except ValueError:
+            pass
+
+    # cgroup v1
+    current = _read_first((
+        "/sys/fs/cgroup/memory/memory.usage_in_bytes",
+        "/sys/fs/cgroup/memory.usage_in_bytes",
+    ))
+    limit = _read_first((
+        "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+        "/sys/fs/cgroup/memory.limit_in_bytes",
+    ))
+    if current and limit:
+        try:
+            used, total = int(current), int(limit)
+            if 0 < total < (1 << 60):
+                return used, total
+        except ValueError:
+            pass
+    return None
+
+
+def _cgroup_cpu_limit():
+    # cgroup v2 cpu.max: quota period; "max period" means no cgroup quota.
+    value = _read_first(("/sys/fs/cgroup/cpu.max",))
+    if value:
+        try:
+            quota, period = value.split()[:2]
+            if quota != "max" and int(period) > 0:
+                return int(quota) / int(period)
+        except (ValueError, ZeroDivisionError):
+            pass
+
+    # cgroup v1
+    quota = _read_first((
+        "/sys/fs/cgroup/cpu/cpu.cfs_quota_us",
+        "/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us",
+    ))
+    period = _read_first((
+        "/sys/fs/cgroup/cpu/cpu.cfs_period_us",
+        "/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_period_us",
+    ))
     try:
-        process_cpu = process.cpu_percent(interval=None)
-    except (psutil.Error, OSError):
-        process_cpu = 0.0
+        if quota and period and int(quota) > 0 and int(period) > 0:
+            return int(quota) / int(period)
+    except ValueError:
+        pass
+    return None
+
+
+def _cgroup_cpu_usage():
+    # Returns cumulative CPU time in microseconds.
+    value = _read_first(("/sys/fs/cgroup/cpu.stat",))
+    if value:
+        for line in value.splitlines():
+            key, _, raw = line.partition(" ")
+            if key == "usage_usec":
+                try:
+                    return int(raw.strip())
+                except ValueError:
+                    pass
+
+    value = _read_first((
+        "/sys/fs/cgroup/cpuacct/cpuacct.usage",
+        "/sys/fs/cgroup/cpu,cpuacct/cpuacct.usage",
+    ))
+    try:
+        return int(value) // 1000 if value else None
+    except ValueError:
+        return None
+
+
+def _workspace_usage():
+    # This is only the deployed application directory footprint, NOT the
+    # hosting platform's complete disk-quota accounting.
+    total = 0
+    for root, dirs, files in os.walk(".", followlinks=False):
+        dirs[:] = [d for d in dirs if d != ".git" and not os.path.islink(os.path.join(root, d))]
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                if not os.path.islink(path):
+                    total += os.path.getsize(path)
+            except OSError:
+                pass
+    return total
+
+
+def _system_report():
+    global _last_cpu_sample
+
+    # RAM: use the container cgroup, never psutil's host-wide memory figures.
+    memory = _cgroup_memory()
+    if memory:
+        ram_used, ram_limit = memory
+        ram_available = max(0, ram_limit - ram_used)
+        ram_percent = min(100.0, ram_used / ram_limit * 100)
+        ram_bar = "█" * round(ram_percent / 10) + "░" * (10 - round(ram_percent / 10))
+        ram_text = (
+            f"{ram_bar} {ram_percent:.1f}%\\n"
+            f"Limit: {fmt_bytes(ram_limit)} | Used: {fmt_bytes(ram_used)}\\n"
+            f"Available: {fmt_bytes(ram_available)}"
+        )
+    else:
+        ram_used = ram_limit = None
+        ram_text = "Container memory limit: Unavailable\\nUsage: Unavailable"
+
+    # CPU: calculate usage from cumulative cgroup CPU time, normalized to
+    # the cgroup quota (e.g. 0.25 CPU = 25% of the allocated CPU).
+    cpu_limit = _cgroup_cpu_limit()
+    cpu_total = _cgroup_cpu_usage()
+    now = time.monotonic()
+    cpu_percent = None
+    if cpu_limit and cpu_total is not None and _last_cpu_sample is not None:
+        previous_time, previous_total = _last_cpu_sample
+        elapsed = now - previous_time
+        if elapsed > 0:
+            cpu_percent = max(0.0, (cpu_total - previous_total) / 1_000_000 / elapsed / cpu_limit * 100)
+            cpu_percent = min(100.0, cpu_percent)
+    if cpu_total is not None:
+        _last_cpu_sample = (now, cpu_total)
+
+    if cpu_limit:
+        cpu_limit_text = f"{cpu_limit:.2f} vCPU"
+    else:
+        cpu_limit_text = "Unavailable"
+    if cpu_percent is None:
+        cpu_text = f"Usage: Measuring… | Allocated: {cpu_limit_text}"
+    else:
+        bar_count = max(0, min(10, round(cpu_percent / 10)))
+        cpu_bar = "█" * bar_count + "░" * (10 - bar_count)
+        cpu_text = f"{cpu_bar} {cpu_percent:.1f}% of allocation | Allocated: {cpu_limit_text}"
+
+    process = psutil.Process(os.getpid())
     try:
         process_ram = process.memory_info().rss
         threads = process.num_threads()
+        process_cpu = process.cpu_percent(interval=None)
     except (psutil.Error, OSError):
-        process_ram, threads = 0, "?"
-    try:
-        net = psutil.net_io_counters()
-        network = f"Received: {fmt_bytes(net.bytes_recv)}\nSent: {fmt_bytes(net.bytes_sent)}"
-    except (psutil.Error, OSError):
-        network = "Network counters unavailable"
+        process_ram, threads, process_cpu = 0, "?", 0.0
 
     temp_bytes, temp_files = _temp_usage()
-    freq_text = f"{freq.current:.0f} MHz" if freq and freq.current else "Unavailable"
-    cpu_bar = "█" * round(cpu / 10) + "░" * (10 - round(cpu / 10))
-    ram_bar = "█" * round(ram.percent / 10) + "░" * (10 - round(ram.percent / 10))
-    disk_bar = "█" * round(disk.percent / 10) + "░" * (10 - round(disk.percent / 10))
+    workspace_bytes = _workspace_usage()
+    disk_text = (
+        f"Plan allocation: {fmt_bytes(PLAN_DISK_BYTES)}\\n"
+        "Used: Unavailable (hosting quota accounting is not exposed to the container)\\n"
+        "Free: Unavailable\\n"
+        f"App directory footprint: {fmt_bytes(workspace_bytes)} (not total quota usage)"
+    )
 
     return (
-        "**SYSTEM REPORT**\n"
-        f"\n**🖥 CPU**\n{cpu_bar} {cpu:.1f}% | Cores: {cores}\nFrequency: {freq_text}\n"
-        f"\n**🧠 RAM**\n{ram_bar} {ram.percent:.1f}%\n"
-        f"Total: {fmt_bytes(ram.total)} | Used: {fmt_bytes(ram.used)}\nAvailable: {fmt_bytes(ram.available)}\n"
-        f"\n**💾 DISK (/)**\n{disk_bar} {disk.percent:.1f}%\n"
-        f"Total: {fmt_bytes(disk.total)} | Used: {fmt_bytes(disk.used)}\nFree: {fmt_bytes(disk.free)}\n"
-        f"\n**📦 TEMP FOLDER**\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\n"
-        f"\n**⚙️ BOT PROCESS**\nPID: {process.pid} | CPU: {process_cpu:.1f}%\n"
-        f"RAM: {fmt_bytes(process_ram)} | Threads: {threads}\n"
-        f"\n**🌐 NETWORK (host counters)**\n{network}\n"
-        f"\n**⏱ UPTIME**\nBot: {_duration(time.time() - START_TIME)}\n"
-        f"Host: {_duration(time.time() - psutil.boot_time())}\n"
-        f"\n**🐍 SOFTWARE**\nPython: {platform.python_version()}\n"
-        f"OS: {platform.system()} {platform.release()}\nHostname: {platform.node() or 'Unavailable'}"
+        "**JUSTABOT RESOURCE STATUS**\\n"
+        f"\\n**🖥 CPU (CONTAINER)**\\n{cpu_text}\\n"
+        f"\\n**🧠 RAM (CONTAINER)**\\n{ram_text}\\n"
+        f"\\n**💾 DISK (BOTHOSTING PLAN)**\\n{disk_text}\\n"
+        f"\\n**📦 TEMP FOLDER**\\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\\n"
+        f"\\n**⚙️ BOT PROCESS**\\nPID: {process.pid} | Process CPU: {process_cpu:.1f}%\\n"
+        f"RAM: {fmt_bytes(process_ram)} | Threads: {threads}\\n"
+        f"\\n**⏱ UPTIME**\\nBot: {_duration(time.time() - START_TIME)}\\n"
+        f"\\n**🐍 SOFTWARE**\\nPython: {platform.python_version()}"
     )
 
 
