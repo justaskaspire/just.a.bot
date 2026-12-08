@@ -145,7 +145,7 @@ async def cmd_compress(client, msg: Message):
         # Fit the video inside 640×360 without stretching; pad with black bars if needed.
         process = await asyncio.create_subprocess_exec(
             ffmpeg, "-y", "-i", str(actual_input),
-            " -map", "0:v:0", "-map", "0:a:0?",
+            "-map", "0:v:0", "-map", "0:a:0?",
             "-vf", "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23",
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "60k", "-f", "mp4",
