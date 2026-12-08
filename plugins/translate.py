@@ -89,7 +89,10 @@ async def cmd_translate(_, msg: Message):
         safe_translation = html.escape(translated)
         output = f"<b>{heading}</b>{language_note}\n\n{safe_translation}"
         if len(output) > 4096:
-            safe_translation = html.escape(translated[:3000])
+            shortened = translated
+            while len(html.escape(shortened)) > 3800:
+                shortened = shortened[: max(1, int(len(shortened) * 0.8))]
+            safe_translation = html.escape(shortened)
             output = (
                 f"<b>{heading}</b>{language_note}\n\n{safe_translation}"
                 "\n\n<i>Translation shortened to fit Telegram.</i>"
