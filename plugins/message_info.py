@@ -364,7 +364,3 @@ async def inspect_message(client, msg: Message):
 
     await msg.edit("\n".join(lines), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 
-
-@app.on_message(filters.me & filters.command(["inspect", "msginfo"], prefixes=P))
-async def cmd_inspect_message(client, msg: Message):
-    await inspect_message(client, msg)
