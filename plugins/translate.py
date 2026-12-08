@@ -1,10 +1,12 @@
-"""Online message translation using Google's lightweight web translation endpoint.
+"""Online message translation through community LibreTranslate mirrors.
 
-No local models, language packs, or additional Python dependencies are used.
-The endpoint is unofficial and may change or be rate-limited by Google.
+Uses only aiohttp (already required by the bot). No local models or language
+packs are downloaded. Public community mirrors are independently operated and
+may be unavailable, rate-limited, or change their policies.
 """
 import asyncio
 import html
+import os
 
 import aiohttp
 from pyrogram import filters
@@ -14,42 +16,79 @@ from bot import app
 from config import Config
 
 P = Config.CMD_PREFIX
-TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single"
+DEFAULT_ENDPOINTS = (
+    "https://translate.cutie.dating",
+    "https://translate.fedilab.app",
+)
+# Optional comma-separated override, e.g. LIBRETRANSLATE_URLS=https://host1,https://host2
+TRANSLATE_ENDPOINTS = tuple(
+    endpoint.strip().rstrip("/")
+    for endpoint in os.getenv("LIBRETRANSLATE_URLS", "").split(",")
+    if endpoint.strip()
+) or DEFAULT_ENDPOINTS
 MAX_INPUT_CHARS = 4500
-REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=25)
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=18, connect=7)
 
 
-async def _translate_text(text: str, target: str) -> tuple[str, str | None]:
-    params = {
-        "client": "gtx",
-        "sl": "auto",
-        "tl": target,
-        "dt": "t",
-        "q": text,
-    }
-    headers = {"User-Agent": "Mozilla/5.0"}
-    async with aiohttp.ClientSession(timeout=REQUEST_TIMEOUT, headers=headers) as session:
-        async with session.get(TRANSLATE_URL, params=params) as response:
-            if response.status == 429:
-                raise RuntimeError("Translation service rate limit reached. Try again later.")
-            if response.status != 200:
-                raise RuntimeError(f"Translation service returned HTTP {response.status}.")
-            payload = await response.json(content_type=None)
+class TranslationError(RuntimeError):
+    """All configured translation mirrors failed."""
 
-    if not isinstance(payload, list) or not payload or not isinstance(payload[0], list):
-        raise RuntimeError("The translation service returned an unexpected response.")
 
-    translated = []
-    for segment in payload[0]:
-        if isinstance(segment, list) and segment and isinstance(segment[0], str):
-            translated.append(segment[0])
+async def _translate_text(text: str, target: str) -> tuple[str, str | None, str]:
+    payload = {"q": text, "source": "auto", "target": target, "format": "text"}
+    failures = []
 
-    result = "".join(translated).strip()
-    if not result:
-        raise RuntimeError("The service did not return a translation.")
+    async with aiohttp.ClientSession(
+        timeout=REQUEST_TIMEOUT,
+        headers={"Accept": "application/json", "Content-Type": "application/json"},
+    ) as session:
+        for endpoint in TRANSLATE_ENDPOINTS:
+            try:
+                async with session.post(f"{endpoint}/translate", json=payload) as response:
+                    if response.status == 429:
+                        failures.append(f"{endpoint}: rate limited (HTTP 429)")
+                        continue
+                    if response.status in (401, 403):
+                        failures.append(f"{endpoint}: access denied (HTTP {response.status})")
+                        continue
+                    if response.status >= 500:
+                        failures.append(f"{endpoint}: server error (HTTP {response.status})")
+                        continue
+                    if response.status != 200:
+                        body = (await response.text())[:160]
+                        failures.append(f"{endpoint}: HTTP {response.status}: {body}")
+                        continue
 
-    detected = payload[2] if len(payload) > 2 and isinstance(payload[2], str) else None
-    return result, detected
+                    try:
+                        data = await response.json(content_type=None)
+                    except (ValueError, aiohttp.ContentTypeError):
+                        failures.append(f"{endpoint}: invalid JSON response")
+                        continue
+
+                    if not isinstance(data, dict):
+                        failures.append(f"{endpoint}: unexpected response format")
+                        continue
+                    translated = data.get("translatedText")
+                    if not isinstance(translated, str) or not translated.strip():
+                        error = data.get("error")
+                        failures.append(f"{endpoint}: {str(error or 'empty translation')[:120]}")
+                        continue
+
+                    detected_data = data.get("detectedLanguage") or {}
+                    detected = (
+                        detected_data.get("language")
+                        if isinstance(detected_data, dict)
+                        else None
+                    )
+                    return translated.strip(), detected, endpoint
+
+            except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                failures.append(f"{endpoint}: {type(exc).__name__}")
+
+    details = "; ".join(failures)
+    raise TranslationError(
+        "All LibreTranslate mirrors failed. " + (details or "No usable endpoint.")
+    )
 
 
 @app.on_message(filters.me & filters.command("translate", prefixes=P))
@@ -65,12 +104,13 @@ async def cmd_translate(_, msg: Message):
 
     replied = msg.reply_to_message
     if not replied:
-        await msg.edit(f"Reply to a text message and use {P}translate. Add 'ru' for Russian.")
+        await msg.edit(f"Reply to a message and use {P}translate. Add 'ru' for Russian.")
         return
 
+    # Translate text or a media caption only. Never download or OCR media.
     source_text = replied.text or replied.caption
     if not source_text or not source_text.strip():
-        await msg.edit("❌ The replied message has no translatable text.")
+        await msg.edit("❌ The replied message has no text or caption to translate.")
         return
 
     source_text = source_text.strip()
@@ -81,10 +121,13 @@ async def cmd_translate(_, msg: Message):
         )
         return
 
-    await msg.edit("🌐 Translating online...")
+    await msg.edit("🌐 Translating with LibreTranslate...")
     try:
-        translated, detected = await _translate_text(source_text, target)
-        language_note = f"\n\nDetected: <code>{html.escape(detected)}</code>" if detected else ""
+        translated, detected, endpoint = await _translate_text(source_text, target)
+        language_note = (
+            f"\n\nDetected: <code>{html.escape(detected)}</code>"
+            if detected else ""
+        )
         heading = "🇷🇺 Russian translation" if target == "ru" else "🇬🇧 English translation"
         safe_translation = html.escape(translated)
         output = f"<b>{heading}</b>{language_note}\n\n{safe_translation}"
@@ -92,13 +135,14 @@ async def cmd_translate(_, msg: Message):
             shortened = translated
             while len(html.escape(shortened)) > 3800:
                 shortened = shortened[: max(1, int(len(shortened) * 0.8))]
-            safe_translation = html.escape(shortened)
             output = (
-                f"<b>{heading}</b>{language_note}\n\n{safe_translation}"
+                f"<b>{heading}</b>{language_note}\n\n{html.escape(shortened)}"
                 "\n\n<i>Translation shortened to fit Telegram.</i>"
             )
         await msg.edit(output, parse_mode="html", disable_web_page_preview=True)
+    except TranslationError as exc:
+        await msg.edit(f"❌ {html.escape(str(exc))[:900]}")
     except (aiohttp.ClientError, asyncio.TimeoutError):
-        await msg.edit("❌ Could not reach the online translation service. Check the connection and try again.")
+        await msg.edit("❌ Could not reach the translation mirrors. Check the connection and try again.")
     except Exception as exc:
-        await msg.edit(f"❌ Translation failed: {str(exc)[:250]}")
+        await msg.edit(f"❌ Translation failed: {html.escape(str(exc)[:250])}")

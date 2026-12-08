@@ -13,6 +13,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Chat utilities: delete, save, pin and unpin.
 - User/chat information, ping and system status.
 - Online message translation with automatic source-language detection (`.translate` for English, `.translate ru` for Russian).
+- Translation uses community-operated LibreTranslate mirrors with automatic source detection and endpoint fallback. Replied text and captions are sent to the selected public mirror; no media is downloaded and no OCR is performed. Public mirrors are third-party services and may be unavailable or rate-limited. Set `LIBRETRANSLATE_URLS` to a comma-separated list of trusted LibreTranslate base URLs to override the defaults.
 - Text-to-speech.
 - Optional automatic media copying from configured chats.
 
