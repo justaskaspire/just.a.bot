@@ -14,6 +14,7 @@ from bot import app
 from config import Config
 from utils.progress import fmt_bytes
 from utils.cancel_state import get_phase
+from plugins.message_info import inspect_message
 
 START_TIME = time.time()
 P = Config.CMD_PREFIX
@@ -274,6 +275,9 @@ async def cmd_id(_, msg: Message):
 
 @app.on_message(filters.me & filters.command("info", prefixes=P))
 async def cmd_info(client, msg: Message):
+    if msg.reply_to_message:
+        await inspect_message(client, msg)
+        return
     args = msg.text.split(None, 1)
     if msg.reply_to_message and msg.reply_to_message.from_user:
         target = msg.reply_to_message.from_user
