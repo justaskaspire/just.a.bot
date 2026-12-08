@@ -15,12 +15,36 @@ from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
 )
 from utils.helpers import get_media_info
-from utils.progress import fmt_bytes, progress_cb
+from utils.progress import fmt_bytes, progress_cb, make_bar
 
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
+
+
+async def _probe_duration(ffprobe: str, path: Path) -> float:
+    proc = await asyncio.create_subprocess_exec(
+        ffprobe, "-v", "error",
+        "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1",
+        str(path),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise RuntimeError("FFprobe timed out while reading the video duration.")
+    try:
+        duration = float(stdout.decode().strip())
+    except (TypeError, ValueError):
+        raise RuntimeError("Could not determine the video duration for progress reporting.")
+    if duration <= 0:
+        raise RuntimeError("The video has no valid duration.")
+    return duration
 
 
 @app.on_message(filters.me & filters.command("compress", prefixes=P))
@@ -53,11 +77,11 @@ async def cmd_compress(client, msg: Message):
             return
 
     ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
         await client.send_message(
             dest,
-            "❌ FFmpeg is not installed on this hosting environment. "
-            "The compressor is ready in the code, but the host must provide FFmpeg."
+            "❌ FFmpeg and FFprobe are required but were not found on this hosting environment."
         )
         return
 
@@ -108,9 +132,12 @@ async def cmd_compress(client, msg: Message):
         if actual_size == 0:
             raise RuntimeError("Downloaded video is empty.")
 
+        duration = await _probe_duration(ffprobe, actual_input)
+
         set_phase(user_id, "compressing")
         await status.edit(
             "⚙️ Compressing video...\n"
+            f"{make_bar(0)} **0.0%**\n"
             "Output: 640×360 | 23 FPS | CRF 26 | AAC 60 kbps | MP4\n"
             "You can send `.cancel` to stop."
         )
@@ -142,16 +169,20 @@ async def cmd_compress(client, msg: Message):
                 now = time.time()
                 if now - last_edit >= 6:
                     last_edit = now
+                    elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[-1] or 0)
+                    percent = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
                     await status.edit(
                         "⚙️ Compressing video...\n"
-                        f"Processed: {line.decode(errors='ignore').strip().split('=', 1)[-1]}\n"
-                        "Output: 640×360 | 23 FPS | CRF 26 | AAC 60 kbps | MP4"
+                        f"{make_bar(percent)} **{percent:.1f}%**\n"
+                        "Output: 640×360 | 23 FPS | CRF 26 | AAC 60 kbps | MP4\n"
+                        "Send `.cancel` to stop."
                     )
         return_code = await process.wait()
         if return_code != 0 or not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg could not compress this video. It may use an unsupported codec.")
 
         compressed_size = output_path.stat().st_size
+        await status.edit(f"⚙️ Compression complete\n{make_bar(100)} **100.0%**")
         set_phase(user_id, "uploading")
         await status.edit(
             "⬆️ Uploading compressed video...\n"
@@ -167,6 +198,8 @@ async def cmd_compress(client, msg: Message):
                 f"Compressed: `{fmt_bytes(compressed_size)}`"
             ),
             supports_streaming=True,
+            progress=progress_cb,
+            progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id),
         )
         await status.delete()
 
