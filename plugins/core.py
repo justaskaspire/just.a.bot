@@ -179,13 +179,13 @@ def _system_report():
         ram_percent = min(100.0, ram_used / ram_limit * 100)
         ram_bar = "█" * round(ram_percent / 10) + "░" * (10 - round(ram_percent / 10))
         ram_text = (
-            f"{ram_bar} {ram_percent:.1f}%\\n"
-            f"Limit: {fmt_bytes(ram_limit)} | Used: {fmt_bytes(ram_used)}\\n"
+            f"{ram_bar} {ram_percent:.1f}%\n"
+            f"Limit: {fmt_bytes(ram_limit)} | Used: {fmt_bytes(ram_used)}\n"
             f"Available: {fmt_bytes(ram_available)}"
         )
     else:
         ram_used = ram_limit = None
-        ram_text = "Container memory limit: Unavailable\\nUsage: Unavailable"
+        ram_text = "Container memory limit: Unavailable\nUsage: Unavailable"
 
     # CPU: calculate usage from cumulative cgroup CPU time, normalized to
     # the cgroup quota (e.g. 0.25 CPU = 25% of the allocated CPU).
@@ -224,22 +224,22 @@ def _system_report():
     temp_bytes, temp_files = _temp_usage()
     workspace_bytes = _workspace_usage()
     disk_text = (
-        f"Plan allocation: {fmt_bytes(PLAN_DISK_BYTES)}\\n"
-        "Used: Unavailable (hosting quota accounting is not exposed to the container)\\n"
-        "Free: Unavailable\\n"
+        f"Plan allocation: {fmt_bytes(PLAN_DISK_BYTES)}\n"
+        "Used: Unavailable (hosting quota accounting is not exposed to the container)\n"
+        "Free: Unavailable\n"
         f"App directory footprint: {fmt_bytes(workspace_bytes)} (not total quota usage)"
     )
 
     return (
-        "**JUSTABOT RESOURCE STATUS**\\n"
-        f"\\n**🖥 CPU (CONTAINER)**\\n{cpu_text}\\n"
-        f"\\n**🧠 RAM (CONTAINER)**\\n{ram_text}\\n"
-        f"\\n**💾 DISK (BOTHOSTING PLAN)**\\n{disk_text}\\n"
-        f"\\n**📦 TEMP FOLDER**\\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\\n"
-        f"\\n**⚙️ BOT PROCESS**\\nPID: {process.pid} | Process CPU: {process_cpu:.1f}%\\n"
-        f"RAM: {fmt_bytes(process_ram)} | Threads: {threads}\\n"
-        f"\\n**⏱ UPTIME**\\nBot: {_duration(time.time() - START_TIME)}\\n"
-        f"\\n**🐍 SOFTWARE**\\nPython: {platform.python_version()}"
+        "**JUSTABOT RESOURCE STATUS**\n"
+        f"\n**🖥 CPU (CONTAINER)**\n{cpu_text}\n"
+        f"\n**🧠 RAM (CONTAINER)**\n{ram_text}\n"
+        f"\n**💾 DISK (BOTHOSTING PLAN)**\n{disk_text}\n"
+        f"\n**📦 TEMP FOLDER**\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\n"
+        f"\n**⚙️ BOT PROCESS**\nPID: {process.pid} | Process CPU: {process_cpu:.1f}%\n"
+        f"RAM: {fmt_bytes(process_ram)} | Threads: {threads}\n"
+        f"\n**⏱ UPTIME**\nBot: {_duration(time.time() - START_TIME)}\n"
+        f"\n**🐍 SOFTWARE**\nPython: {platform.python_version()}"
     )
 
 
