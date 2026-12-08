@@ -8,7 +8,7 @@ import html
 
 import aiohttp
 from langdetect import DetectorFactory, LangDetectException, detect
-from pyrogram import filters
+from pyrogram import enums, filters
 from pyrogram.types import Message
 
 from bot import app
@@ -181,7 +181,7 @@ async def cmd_translate(_, msg: Message):
                 f"<b>{heading}</b>{language_note}\n\n{html.escape(shortened)}"
                 "\n\n<i>Translation shortened to fit Telegram.</i>"
             )
-        await msg.edit(output, parse_mode="html", disable_web_page_preview=True)
+        await msg.edit(output, parse_mode=enums.ParseMode.HTML, disable_web_page_preview=True)
     except TranslationError as exc:
         await msg.edit(f"❌ {html.escape(str(exc))[:900]}")
     except Exception as exc:
