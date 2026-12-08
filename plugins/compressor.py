@@ -97,9 +97,16 @@ async def cmd_compress(client, msg: Message):
     free_disk = psutil.disk_usage(str(TEMP)).free
     required = max(100 * 1024 * 1024, int(size * 1.5))
     if size and free_disk < required:
+        video_size_mb = size / (1024 ** 2) if size else None
+        size_detail = (
+            f"\n📹 Video size: {video_size_mb:.2f} MB"
+            if video_size_mb is not None
+            else "\n📹 Video size: Unavailable"
+        )
         await client.send_message(
             dest,
             "❌ Not enough free disk space to safely process this video."
+            + size_detail
         )
         return
 
