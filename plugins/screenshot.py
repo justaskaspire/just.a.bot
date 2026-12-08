@@ -3,6 +3,7 @@ import asyncio
 import math
 import re
 import shutil
+import time
 from pathlib import Path
 
 import psutil
@@ -167,7 +168,7 @@ async def cmd_screenshot(client, msg: Message):
             source,
             file_name=str(input_path),
             progress=progress_cb,
-            progress_args=(status, __import__("time").time(), [0.0], "Download", "Video", user_id),
+            progress_args=(status, time.time(), [0.0], "Download", "Video", user_id),
         )
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded video.")
@@ -195,6 +196,7 @@ async def cmd_screenshot(client, msg: Message):
         )
 
         images = []
+        last_status_edit = 0.0
         for index, timestamp in enumerate(timestamps, 1):
             if is_cancelled(user_id):
                 raise OperationCancelled()
@@ -220,7 +222,10 @@ async def cmd_screenshot(client, msg: Message):
                     + (f" {detail}" if detail else "")
                 )
             images.append(output_path)
-            await status.edit(f"🎞 Extracted screenshot {index}/{len(timestamps)}...")
+            now = time.monotonic()
+            if now - last_status_edit >= 4 or index == len(timestamps):
+                last_status_edit = now
+                await status.edit(f"🎞 Extracted screenshot {index}/{len(timestamps)}...")
 
         if is_cancelled(user_id):
             raise OperationCancelled()
