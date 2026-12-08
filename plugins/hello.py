@@ -14,6 +14,7 @@ from plugins.screenshot import *
 from plugins.cut import *
 from plugins.translate import *
 from plugins.message_info import *
+from plugins.ffprobe import *
 
 P = Config.CMD_PREFIX
 
@@ -37,7 +38,9 @@ HELP_TEXT = """
 <b>CORE</b>
 <code>{p}ping</code> — Telegram latency
 <code>{p}id</code> — Chat/message/user ID
-<code>{p}info [@user]</code> — User information; reply to a message to inspect it, including advanced FFprobe video/audio metadata
+<code>{p}info [@user]</code> — User information; reply to a message for basic message/media details
+<code>{p}size</code> — Reply to media to show file size in MB only
+<code>{p}ffprobe</code> — Reply to a video for advanced FFprobe video/audio metadata
 <code>{p}status</code> — Detailed system and bot resource report
 <code>{p}clear_storage</code> — Delete ALL contents inside temp/
 
