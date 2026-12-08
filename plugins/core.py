@@ -1,7 +1,6 @@
 """
 Core commands: ping, IDs, user info, system monitoring and temp cleanup.
 """
-import asyncio
 import os
 import platform
 import shutil
@@ -18,7 +17,6 @@ from utils.cancel_state import get_phase
 
 START_TIME = time.time()
 P = Config.CMD_PREFIX
-LIVE_STATUS_TASKS = {}
 
 
 def _duration(seconds):
@@ -54,7 +52,7 @@ def _temp_usage():
     return total, count
 
 
-def _system_report(live=False):
+def _system_report():
     cpu = psutil.cpu_percent(interval=None)
     cores = psutil.cpu_count(logical=True) or "?"
     freq = psutil.cpu_freq()
@@ -81,10 +79,9 @@ def _system_report(live=False):
     cpu_bar = "█" * round(cpu / 10) + "░" * (10 - round(cpu / 10))
     ram_bar = "█" * round(ram.percent / 10) + "░" * (10 - round(ram.percent / 10))
     disk_bar = "█" * round(disk.percent / 10) + "░" * (10 - round(disk.percent / 10))
-    title = "LIVE SYSTEM MONITOR" if live else "SYSTEM REPORT"
 
     return (
-        f"**{title}**\n"
+        "**SYSTEM REPORT**\n"
         f"\n**🖥 CPU**\n{cpu_bar} {cpu:.1f}% | Cores: {cores}\nFrequency: {freq_text}\n"
         f"\n**🧠 RAM**\n{ram_bar} {ram.percent:.1f}%\n"
         f"Total: {fmt_bytes(ram.total)} | Used: {fmt_bytes(ram.used)}\nAvailable: {fmt_bytes(ram.available)}\n"
@@ -98,7 +95,6 @@ def _system_report(live=False):
         f"Host: {_duration(time.time() - psutil.boot_time())}\n"
         f"\n**🐍 SOFTWARE**\nPython: {platform.python_version()}\n"
         f"OS: {platform.system()} {platform.release()}\nHostname: {platform.node() or 'Unavailable'}"
-        + ("\n\nRefreshes every 5 seconds. Use .stop_status to stop." if live else "")
     )
 
 
@@ -166,40 +162,6 @@ async def cmd_status(_, msg: Message):
         await msg.edit(_system_report())
     except Exception as exc:
         await msg.edit(f"❌ Could not read system statistics: {str(exc)[:250]}")
-
-
-@app.on_message(filters.me & filters.command("live_status", prefixes=P))
-async def cmd_live_status(client, msg: Message):
-    user_id = client.me.id
-    existing = LIVE_STATUS_TASKS.get(user_id)
-    if existing and not existing.is_set():
-        await msg.edit("A live status monitor is already running. Use .stop_status to stop it.")
-        return
-    stop_event = asyncio.Event()
-    LIVE_STATUS_TASKS[user_id] = stop_event
-    try:
-        while not stop_event.is_set():
-            try:
-                await msg.edit(_system_report(live=True))
-            except Exception:
-                pass
-            try:
-                await asyncio.wait_for(stop_event.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                continue
-    finally:
-        if LIVE_STATUS_TASKS.get(user_id) is stop_event:
-            LIVE_STATUS_TASKS.pop(user_id, None)
-
-
-@app.on_message(filters.me & filters.command("stop_status", prefixes=P))
-async def cmd_stop_status(client, msg: Message):
-    stop_event = LIVE_STATUS_TASKS.get(client.me.id)
-    if not stop_event:
-        await msg.edit("No live status monitor is running.")
-        return
-    stop_event.set()
-    await msg.edit("🛑 Live system monitor stopped.")
 
 
 @app.on_message(filters.me & filters.command("clear_storage", prefixes=P))
