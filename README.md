@@ -12,6 +12,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Progress updates and operation cancellation.
 - Chat utilities: delete, save, pin and unpin.
 - User/chat information, ping and system status.
+- Online message translation with automatic source-language detection (`.translate` for English, `.translate ru` for Russian).
 - Text-to-speech.
 - Optional automatic media copying from configured chats.
 

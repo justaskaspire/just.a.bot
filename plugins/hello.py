@@ -10,6 +10,7 @@ from plugins.Forward import *
 from plugins.tools import *
 from plugins.compressor import *
 from plugins.splitter import *
+from plugins.translate import *
 
 P = Config.CMD_PREFIX
 
@@ -40,6 +41,10 @@ HELP_TEXT = """
 `{p}save` — Save a message to Saved Messages
 `{p}pin` — Pin the replied-to message
 `{p}unpin` — Unpin the replied-to message
+
+<b>TRANSLATION</b>
+`{p}translate` — Reply to a message to translate it into English
+`{p}translate ru` — Translate the replied message into Russian
 
 <b>TOOLS</b>
 `{p}tts <language> <text>` — Text to speech
