@@ -156,6 +156,7 @@ async def cmd_compress(client, msg: Message):
                 "-b:v", "225k", "-pix_fmt", "yuv420p",
                 "-pass", str(encode_pass), "-passlogfile", str(pass_log),
             ]
+            args += ["-progress", "pipe:1", "-nostats"]
             if encode_pass == 1:
                 args += ["-an", "-f", "null", os.devnull]
             else:
@@ -163,7 +164,6 @@ async def cmd_compress(client, msg: Message):
                     "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
                     "-f", "mp4", "-movflags", "+faststart", str(output_path),
                 ]
-            args += ["-progress", "pipe:1", "-nostats"]
 
             process = await asyncio.create_subprocess_exec(
                 *args,
