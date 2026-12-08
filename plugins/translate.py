@@ -4,6 +4,7 @@ No local models, language packs, or additional Python dependencies are used.
 The endpoint is unofficial and may change or be rate-limited by Google.
 """
 import asyncio
+import html
 
 import aiohttp
 from pyrogram import filters
@@ -83,12 +84,17 @@ async def cmd_translate(_, msg: Message):
     await msg.edit("🌐 Translating online...")
     try:
         translated, detected = await _translate_text(source_text, target)
-        language_note = f"\n\nDetected: `{detected}`" if detected else ""
+        language_note = f"\n\nDetected: <code>{html.escape(detected)}</code>" if detected else ""
         heading = "🇷🇺 Russian translation" if target == "ru" else "🇬🇧 English translation"
-        output = f"**{heading}**{language_note}\n\n{translated}"
+        safe_translation = html.escape(translated)
+        output = f"<b>{heading}</b>{language_note}\n\n{safe_translation}"
         if len(output) > 4096:
-            output = output[:4000] + "\n\n… (translation shortened to fit Telegram)"
-        await msg.edit(output, disable_web_page_preview=True)
+            safe_translation = html.escape(translated[:3000])
+            output = (
+                f"<b>{heading}</b>{language_note}\n\n{safe_translation}"
+                "\n\n<i>Translation shortened to fit Telegram.</i>"
+            )
+        await msg.edit(output, parse_mode="html", disable_web_page_preview=True)
     except (aiohttp.ClientError, asyncio.TimeoutError):
         await msg.edit("❌ Could not reach the online translation service. Check the connection and try again.")
     except Exception as exc:
