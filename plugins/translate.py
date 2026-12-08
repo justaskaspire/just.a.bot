@@ -3,6 +3,8 @@
 No local models, language packs, or additional Python dependencies are used.
 The endpoint is unofficial and may change or be rate-limited by Google.
 """
+import asyncio
+
 import aiohttp
 from pyrogram import filters
 from pyrogram.types import Message
