@@ -48,4 +48,5 @@ HELP_TEXT = """
 
 @app.on_message(filters.me & filters.command("help", prefixes=P))
 async def cmd_help(_, msg: Message):
+    print(f"[DIAG] help handler executed; message_id={msg.id}; prefix={P!r}", flush=True)
     await msg.edit(HELP_TEXT.format(p=P))
