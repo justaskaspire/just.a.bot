@@ -12,8 +12,8 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Progress updates and operation cancellation.
 - Chat utilities: delete, save, pin and unpin.
 - User/chat information, ping and system status.
-- Online message translation with automatic source-language detection (`.translate` for English, `.translate ru` for Russian).
-- Translation uses community-operated LibreTranslate mirrors with automatic source detection and endpoint fallback. Replied text and captions are sent to the selected public mirror; no media is downloaded and no OCR is performed. Public mirrors are third-party services and may be unavailable or rate-limited. Set `LIBRETRANSLATE_URLS` to a comma-separated list of trusted LibreTranslate base URLs to override the defaults.
+- Online message translation using MyMemory (`.translate` for English, `.translate ru` for Russian). Source language is detected locally with the lightweight `langdetect` package; translation itself is online only.
+- Translation sends replied text or captions to MyMemory. Each request is kept below the provider's 500-byte input limit. Long messages are split into sequential requests. MyMemory has a limited free daily quota; translation may stop when that quota is exhausted. No media is downloaded and no OCR is performed.
 - Text-to-speech.
 - Optional automatic media copying from configured chats.
 
@@ -43,4 +43,4 @@ Never commit `.env`, `session_string.txt`, or any Telegram session file. A sessi
 
 ## Attribution
 
-See [ATTRIBUTION.md](ATTRIBUTION.md) for the upstream project and permission note.
+See `ATTRIBUTION.md` for the upstream project and permission note.
