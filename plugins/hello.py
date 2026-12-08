@@ -11,6 +11,7 @@ from plugins.tools import *
 from plugins.compressor import *
 from plugins.splitter import *
 from plugins.screenshot import *
+from plugins.cut import *
 from plugins.translate import *
 
 P = Config.CMD_PREFIX
@@ -19,34 +20,35 @@ HELP_TEXT = """
 <b>USERBOT COMMANDS</b>
 
 <b>DOWNLOADING</b>
-`{p}get` — Reply to a media message to download it and send it here
-`{p}get <url>` — Download from a t.me link (channels, groups, topics)
-`{p}batch <url> <end_id>` — Download a range of messages
-`{p}compress` — Reply to a video to compress it automatically
-`{p}split <minutes>` — Split the entire replied video into clips of that many minutes
-`{p}screenshot` — Extract one screenshot from the middle of a replied video
-`{p}screenshot 5|10|15|20` — Extract that many evenly spaced screenshots
-`{p}screenshot 00:00:15` — Extract a frame at a specific timestamp
-`{p}ren <url> <end_id>` — Forward messages from the linked message ID
-`{p}renfull <url> <end_id>` — Forward messages with original source attribution
-`{p}cancel` — Cancel an active operation
+<code>{p}get</code> — Reply to a media message to download it and send it here
+<code>{p}get &lt;url&gt;</code> — Download from a t.me link (channels, groups, topics)
+<code>{p}batch &lt;url&gt; &lt;end_id&gt;</code> — Download a range of messages
+<code>{p}compress</code> — Reply to a video to compress it automatically
+<code>{p}cut &lt;start&gt; &lt;end&gt;</code> — Reply to a video to extract a section (fast, no re-encoding)
+<code>{p}split &lt;minutes&gt;</code> — Split the entire replied video into clips of that many minutes
+<code>{p}screenshot</code> — Extract one screenshot from the middle of a replied video
+<code>{p}screenshot 5|10|15|20</code> — Extract that many evenly spaced screenshots
+<code>{p}screenshot 00:00:15</code> — Extract a frame at a specific timestamp
+<code>{p}ren &lt;url&gt; &lt;end_id&gt;</code> — Forward messages from the linked message ID
+<code>{p}renfull &lt;url&gt; &lt;end_id&gt;</code> — Forward messages with original source attribution
+<code>{p}cancel</code> — Cancel an active operation
 
 <b>CORE</b>
-`{p}ping` — Telegram latency
-`{p}id` — Chat/message/user ID
-`{p}info [@user]` — User information
-`{p}status` — Detailed system and bot resource report
-`{p}clear_storage` — Delete ALL contents inside temp/
+<code>{p}ping</code> — Telegram latency
+<code>{p}id</code> — Chat/message/user ID
+<code>{p}info [@user]</code> — User information
+<code>{p}status</code> — Detailed system and bot resource report
+<code>{p}clear_storage</code> — Delete ALL contents inside temp/
 
 <b>CHAT</b>
-`{p}del` — Delete the replied-to message or a message range
+<code>{p}del</code> — Delete the replied-to message or a message range
 
 <b>TRANSLATION</b>
-`{p}translate` — Reply to a message to translate it into English
-`{p}translate ru` — Translate the replied message into Russian
+<code>{p}translate</code> — Reply to a message to translate it into English
+<code>{p}translate ru</code> — Translate the replied message into Russian
 
 <b>TOOLS</b>
-`{p}tts <language> <text>` — Text to speech
+<code>{p}tts &lt;language&gt; &lt;text&gt;</code> — Text to speech
 """.strip()
 
 
