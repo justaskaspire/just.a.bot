@@ -36,15 +36,10 @@ HELP_TEXT = """
 `{p}id` — Chat/message/user ID
 `{p}info [@user]` — User information
 `{p}status` — Detailed system and bot resource report
-`{p}live_status` — Live system monitor (refreshes every 5 seconds)
-`{p}stop_status` — Stop the live system monitor
 `{p}clear_storage` — Delete ALL contents inside temp/
 
 <b>CHAT</b>
 `{p}del` — Delete the replied-to message or a message range
-`{p}save` — Save a message to Saved Messages
-`{p}pin` — Pin the replied-to message
-`{p}unpin` — Unpin the replied-to message
 
 <b>TRANSLATION</b>
 `{p}translate` — Reply to a message to translate it into English
