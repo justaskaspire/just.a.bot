@@ -12,7 +12,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Progress updates and operation cancellation.
 - Chat utilities: delete, save, pin and unpin.
 - User/chat information, ping and system status.
-- Inspect replied-to Telegram messages with `.inspect` / `.msginfo` (sender, chat, message IDs, available media metadata, file size, text/caption statistics, visible links, and advanced FFprobe video/audio metadata). Video files are downloaded temporarily for probing and deleted immediately afterward. `.info [@user]` still shows user information when used without a reply; replying to a message makes `.info` inspect that message.
+- Inspect replied-to Telegram messages with `.info` (sender, chat, message IDs, available media metadata, file size, text/caption statistics, visible links, and advanced FFprobe video/audio metadata). Video files are downloaded temporarily for probing and deleted immediately afterward. `.info [@user]` still shows user information when used without a reply; replying to a message makes `.info` inspect that message.
 - Online message translation using MyMemory (`.translate` for English, `.translate ru` for Russian). Source language is detected locally with the lightweight `langdetect` package; translation itself is online only.
 - Translation sends replied text or captions to MyMemory. Each request is kept below the provider's 500-byte input limit. Long messages are split into sequential requests. MyMemory has a limited free daily quota; translation may stop when that quota is exhausted. No media is downloaded and no OCR is performed.
 - Text-to-speech.
