@@ -2,7 +2,7 @@
 from datetime import timezone
 from html import escape
 from pyrogram import filters
-from pyrogram.enums import ChatType
+from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
 from bot import app
@@ -130,7 +130,7 @@ def _text_block(message):
         "<b>📝 TEXT / CAPTION</b>",
         f"Characters: {len(text)} | Words: {words} | Lines: {lines}",
         f"Links: {len(links)}",
-        f"<blockquote>{escape(preview)}</blockquote>",
+        f"<pre>{escape(preview)}</pre>",
     ]
     for link in links[:5]:
         result.append(f"• {escape(link[:180])}")
@@ -139,8 +139,7 @@ def _text_block(message):
     return result
 
 
-@app.on_message(filters.me & filters.command(["inspect", "msginfo"], prefixes=P))
-async def cmd_inspect_message(client, msg: Message):
+async def inspect_message(client, msg: Message):
     target = msg.reply_to_message
     if not target:
         await msg.edit(f"Reply to any Telegram message with <code>{escape(P)}inspect</code>.")
@@ -171,4 +170,9 @@ async def cmd_inspect_message(client, msg: Message):
         lines.append(f'Link: <a href="{escape(link, quote=True)}">Open message</a>')
     lines.extend(["", *_media_block(target), "", *_text_block(target)])
 
-    await msg.edit("\n".join(lines), parse_mode="html", disable_web_page_preview=True)
+    await msg.edit("\n".join(lines), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+
+
+@app.on_message(filters.me & filters.command(["inspect", "msginfo"], prefixes=P))
+async def cmd_inspect_message(client, msg: Message):
+    await inspect_message(client, msg)
