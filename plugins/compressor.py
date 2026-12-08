@@ -188,10 +188,10 @@ async def cmd_compress(client, msg: Message):
                         pass_progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
                         overall_progress = (encode_pass - 1) * 50 + pass_progress * 0.5
                         await status.edit(
-                            "⚙️ Compressing video (2-pass)...\\n"
-                            f"{make_bar(overall_progress)} **{overall_progress:.1f}%**\\n"
-                            "Output: 640×360 | 23 FPS | 225 kbps video | AAC 60 kbps | MP4\\n"
-                            "Send \\x60.cancel\\x60 to stop."
+                            "⚙️ Compressing video (2-pass)...\n"
+                            f"{make_bar(overall_progress)} **{overall_progress:.1f}%**\n"
+                            "Output: 640×360 | 23 FPS | 225 kbps video | AAC 60 kbps | MP4\n"
+                            "Send `.cancel` to stop."
                         )
             return_code = await process.wait()
             if return_code != 0:
