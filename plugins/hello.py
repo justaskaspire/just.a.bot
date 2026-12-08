@@ -10,6 +10,7 @@ from plugins.Forward import *
 from plugins.tools import *
 from plugins.compressor import *
 from plugins.splitter import *
+from plugins.screenshot import *
 from plugins.translate import *
 
 P = Config.CMD_PREFIX
@@ -23,6 +24,9 @@ HELP_TEXT = """
 `{p}batch <url> <end_id>` — Download a range of messages
 `{p}compress` — Reply to a video to compress it automatically
 `{p}split <minutes>` — Split the entire replied video into clips of that many minutes
+`{p}screenshot` — Extract one screenshot from the middle of a replied video
+`{p}screenshot 5|10|15|20` — Extract that many evenly spaced screenshots
+`{p}screenshot 00:00:15` — Extract a frame at a specific timestamp
 `{p}ren <url> <end_id>` — Forward messages from the linked message ID
 `{p}renfull <url> <end_id>` — Forward messages with original source attribution
 `{p}cancel` — Cancel an active operation
