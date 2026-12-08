@@ -38,7 +38,7 @@ HELP_TEXT = """
 <code>{p}ping</code> — Telegram latency
 <code>{p}id</code> — Chat/message/user ID
 <code>{p}info [@user]</code> — User information; reply to a message to inspect it
-<code>{p}inspect</code> — Inspect a replied-to message (sender, chat, media, file size, text and IDs)
+<code>{p}inspect</code> — Inspect a replied-to message, including advanced FFprobe video/audio metadata
 <code>{p}msginfo</code> — Alias for inspect
 <code>{p}status</code> — Detailed system and bot resource report
 <code>{p}clear_storage</code> — Delete ALL contents inside temp/
