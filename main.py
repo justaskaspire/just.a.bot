@@ -1,5 +1,25 @@
 from bot import app
 from plugins.hello import *
+from pyrogram import filters
+from config import Config
+
+
+# TEMPORARY DIAGNOSTICS: remove after command dispatch is confirmed.
+@app.on_message(filters.all, group=-100)
+async def _diagnose_outgoing_commands(client, message):
+    if not message.outgoing:
+        return
+    command_text = message.text or message.caption or ""
+    if not Config.CMD_PREFIX or not command_text.startswith(Config.CMD_PREFIX):
+        return
+    me = await client.get_me()
+    sender_id = message.from_user.id if message.from_user else None
+    print(
+        f"[DIAG] outgoing command update received; message_id={message.id}; "
+        f"sender_id={sender_id}; account_id={me.id}; is_self={bool(message.from_user and message.from_user.is_self)}; "
+        f"prefix={Config.CMD_PREFIX!r}; text={command_text[:120]!r}",
+        flush=True,
+    )
 
 """ 
 # Esta función reemplaza a la original de Pyrogram para que entienda los IDs nuevos.
