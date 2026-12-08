@@ -13,6 +13,7 @@ from plugins.splitter import *
 from plugins.screenshot import *
 from plugins.cut import *
 from plugins.translate import *
+from plugins.message_info import *
 
 P = Config.CMD_PREFIX
 
@@ -36,7 +37,7 @@ HELP_TEXT = """
 <b>CORE</b>
 <code>{p}ping</code> — Telegram latency
 <code>{p}id</code> — Chat/message/user ID
-<code>{p}info [@user]</code> — User information
+<code>{p}info [@user]</code> — User information\n<code>{p}inspect</code> — Inspect a replied-to message (sender, chat, media, file size, text and IDs)\n<code>{p}msginfo</code> — Alias for inspect
 <code>{p}status</code> — Detailed system and bot resource report
 <code>{p}clear_storage</code> — Delete ALL contents inside temp/
 
