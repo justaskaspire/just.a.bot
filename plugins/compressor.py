@@ -1,4 +1,4 @@
-"""Simple automatic video compression using the system FFmpeg executable."""
+"""Two-pass video compression with live size and time estimates."""
 import asyncio
 import os
 import shutil
@@ -15,8 +15,7 @@ from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
 )
 from utils.helpers import get_media_info
-from utils.progress import fmt_bytes, progress_cb, make_bar
-
+from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -25,12 +24,9 @@ TEMP.mkdir(exist_ok=True)
 
 async def _probe_duration(ffprobe: str, path: Path) -> float:
     proc = await asyncio.create_subprocess_exec(
-        ffprobe, "-v", "error",
-        "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1",
-        str(path),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+        ffprobe, "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", str(path),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     try:
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
@@ -41,10 +37,30 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
     try:
         duration = float(stdout.decode().strip())
     except (TypeError, ValueError):
-        raise RuntimeError("Could not determine the video duration for progress reporting.")
+        raise RuntimeError("Could not determine the video duration.")
     if duration <= 0:
         raise RuntimeError("The video has no valid duration.")
     return duration
+
+
+def _compression_status(progress, elapsed, output_size, target_size, encode_pass):
+    remaining = max(0, target_size - output_size)
+    eta = elapsed * (100 - progress) / progress if progress > 0 else 0
+    output_text = fmt_bytes(output_size)
+    target_text = f"~{fmt_bytes(target_size)}"
+    phase = f"Pass {encode_pass}/2"
+    return (
+        f"⚙️ **Compressing video — {phase}**\n"
+        f"{make_bar(progress)} **{progress:.1f}%**\n\n"
+        f"📦 Output: {output_text} / {target_text}\n"
+        f"⏳ Remaining size: ~{fmt_bytes(remaining)}\n\n"
+        f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
+        f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
+        "🎬 Resolution: 640×360\n"
+        "🎞 FPS: 23\n"
+        "🔊 Audio: AAC 60 kbps\n\n"
+        "Send `.cancel` to stop."
+    )
 
 
 @app.on_message(filters.me & filters.command("compress", prefixes=P))
@@ -54,9 +70,7 @@ async def cmd_compress(client, msg: Message):
     await msg.delete()
 
     if not source:
-        note = await client.send_message(
-            dest, f"Reply to a video with `{P}compress`."
-        )
+        note = await client.send_message(dest, f"Reply to a video with `{P}compress`.")
         await asyncio.sleep(7)
         await note.delete()
         return
@@ -67,46 +81,28 @@ async def cmd_compress(client, msg: Message):
         await asyncio.sleep(7)
         await note.delete()
         return
+    if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
+        note = await client.send_message(dest, "The replied file is not a recognized video.")
+        await asyncio.sleep(7)
+        await note.delete()
+        return
 
-    if media.get("type") == "document":
-        mime = media.get("mime", "") or ""
-        if not mime.startswith("video/"):
-            note = await client.send_message(dest, "The replied file is not a recognized video.")
-            await asyncio.sleep(7)
-            await note.delete()
-            return
-
-    ffmpeg = shutil.which("ffmpeg")
-    ffprobe = shutil.which("ffprobe")
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
-        await client.send_message(
-            dest,
-            "❌ FFmpeg and FFprobe are required but were not found on this hosting environment."
-        )
+        await client.send_message(dest, "❌ FFmpeg and FFprobe are required but were not found.")
         return
 
     size = int(media.get("size") or 0)
     if size and size > Config.MAX_DL_BYTES:
-        await client.send_message(
-            dest,
-            f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)})."
-        )
+        await client.send_message(dest, f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
         return
-
-    # Keep a safety margin because the original and compressed copy coexist temporarily.
     free_disk = psutil.disk_usage(str(TEMP)).free
     required = max(100 * 1024 * 1024, int(size * 1.5))
     if size and free_disk < required:
-        video_size_mb = size / (1024 ** 2) if size else None
-        size_detail = (
-            f"\n📹 Video size: {video_size_mb:.2f} MB"
-            if video_size_mb is not None
-            else "\n📹 Video size: Unavailable"
-        )
         await client.send_message(
             dest,
-            "❌ Not enough free disk space to safely process this video."
-            + size_detail
+            "❌ Not enough free disk space to safely process this video.\n"
+            f"📹 Video size: {size / (1024 ** 2):.2f} MB",
         )
         return
 
@@ -118,16 +114,12 @@ async def cmd_compress(client, msg: Message):
     output_path = work_dir / "compressed.mp4"
     status = await client.send_message(dest, "⬇️ Downloading video...")
     start_phase(user_id, "downloading")
-    t0 = time.time()
-    last = [0.0]
     process = None
 
     try:
         downloaded = await client.download_media(
-            source,
-            file_name=str(input_path),
-            progress=progress_cb,
-            progress_args=(status, t0, last, "Download", "Original video", user_id),
+            source, file_name=str(input_path), progress=progress_cb,
+            progress_args=(status, time.time(), [0.0], "Download", "Original video", user_id),
         )
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded file.")
@@ -138,32 +130,26 @@ async def cmd_compress(client, msg: Message):
         actual_size = actual_input.stat().st_size
         if actual_size == 0:
             raise RuntimeError("Downloaded video is empty.")
-
         duration = await _probe_duration(ffprobe, actual_input)
 
+        # Approximate target includes the configured video/audio bitrates and container overhead.
+        target_size = int((225_000 + 60_000) * duration / 8 * 1.04)
         set_phase(user_id, "compressing")
-        await status.edit(
-            "⚙️ Compressing video...\n"
-            f"{make_bar(0)} **0.0%**\n"
-            "Output: 640×360 | 23 FPS | 225 kbps video | AAC 60 kbps | MP4\n"
-            "You can send `.cancel` to stop."
-        )
+        encode_started = time.monotonic()
+        await status.edit(_compression_status(0, 0, 0, target_size, 1))
 
-        # Two-pass average-bitrate encoding targets a predictable file size.
-        # 225 kbps video + 60 kbps audio is approximately 2.4 MB for a 68-second clip.
         pass_log = work_dir / "ffmpeg2pass"
         video_filter = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23"
 
         for encode_pass in (1, 2):
             args = [
                 ffmpeg, "-y", "-i", str(actual_input),
-                "-map", "0:v:0",
-                "-vf", video_filter,
+                "-map", "0:v:0", "-vf", video_filter,
                 "-c:v", "libx264", "-preset", "veryfast",
                 "-b:v", "225k", "-pix_fmt", "yuv420p",
                 "-pass", str(encode_pass), "-passlogfile", str(pass_log),
+                "-progress", "pipe:1", "-nostats",
             ]
-            args += ["-progress", "pipe:1", "-nostats"]
             if encode_pass == 1:
                 args += ["-an", "-f", "null", os.devnull]
             else:
@@ -173,11 +159,8 @@ async def cmd_compress(client, msg: Message):
                 ]
 
             process = await asyncio.create_subprocess_exec(
-                *args,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
+                *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             )
-
             last_edit = 0.0
             while True:
                 line = await process.stdout.readline()
@@ -188,18 +171,19 @@ async def cmd_compress(client, msg: Message):
                     await process.wait()
                     raise OperationCancelled()
                 if line.startswith(b"out_time_ms="):
-                    now = time.time()
-                    if now - last_edit >= 6:
+                    now = time.monotonic()
+                    if now - last_edit >= 3:
                         last_edit = now
-                        elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[-1] or 0)
-                        pass_progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
-                        overall_progress = (encode_pass - 1) * 50 + pass_progress * 0.5
-                        await status.edit(
-                            "⚙️ Compressing video (2-pass)...\n"
-                            f"{make_bar(overall_progress)} **{overall_progress:.1f}%**\n"
-                            "Output: 640×360 | 23 FPS | 225 kbps video | AAC 60 kbps | MP4\n"
-                            "Send `.cancel` to stop."
-                        )
+                        try:
+                            elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
+                        except (ValueError, IndexError):
+                            elapsed_us = 0
+                        pass_pct = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
+                        overall = (encode_pass - 1) * 50 + pass_pct * 0.5
+                        output_size = output_path.stat().st_size if output_path.exists() else 0
+                        elapsed = time.monotonic() - encode_started
+                        await status.edit(_compression_status(overall, elapsed, output_size, target_size, encode_pass))
+
             return_code = await process.wait()
             if return_code != 0:
                 raise RuntimeError(f"FFmpeg encoding pass {encode_pass} failed.")
@@ -208,23 +192,16 @@ async def cmd_compress(client, msg: Message):
             raise RuntimeError("FFmpeg did not create a valid compressed video.")
 
         compressed_size = output_path.stat().st_size
-        await status.edit(f"⚙️ Compression complete\n{make_bar(100)} **100.0%**")
+        await status.edit(f"⚙️ **Compression complete**\n{make_bar(100)} **100.0%**")
         set_phase(user_id, "uploading")
         await status.edit(
             "⬆️ Uploading compressed video...\n"
-            f"Original: {fmt_bytes(actual_size)}\n"
-            f"Compressed: {fmt_bytes(compressed_size)}"
+            f"Original: {fmt_bytes(actual_size)}\nCompressed: {fmt_bytes(compressed_size)}"
         )
         await client.send_video(
-            dest,
-            str(output_path),
-            caption=(
-                "✅ **Compression complete**\n"
-                f"Original: `{fmt_bytes(actual_size)}`\n"
-                f"Compressed: `{fmt_bytes(compressed_size)}`"
-            ),
-            supports_streaming=True,
-            progress=progress_cb,
+            dest, str(output_path),
+            caption=f"✅ **Compression complete**\nOriginal: `{fmt_bytes(actual_size)}`\nCompressed: `{fmt_bytes(compressed_size)}`",
+            supports_streaming=True, progress=progress_cb,
             progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id),
         )
         await status.delete()
@@ -238,7 +215,7 @@ async def cmd_compress(client, msg: Message):
         await status.delete()
     except Exception as e:
         try:
-            await status.edit(f"❌ Compression failed: `{e}`")
+            await status.edit(f"❌ Compression failed: `{str(e)[:250]}`")
         except Exception:
             pass
     finally:
