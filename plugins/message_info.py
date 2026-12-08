@@ -51,6 +51,16 @@ def _size(value):
     return f"{value / 1024 ** 3:.2f} GB"
 
 
+def _bitrate(value):
+    try:
+        rate = int(value)
+    except (TypeError, ValueError):
+        return None
+    if rate >= 1_000_000:
+        return f"{rate / 1_000_000:.2f} Mbps"
+    return f"{rate / 1000:.1f} kbps"
+
+
 def _rate(value):
     if not value or value in ("0/0", "N/A"):
         return None
@@ -209,6 +219,9 @@ async def _ffprobe_video(client, target, obj, attr, work_dir):
         local_path = Path(downloaded)
         if not local_path.exists() or local_path.stat().st_size == 0:
             raise RuntimeError("Downloaded file was empty.")
+        actual_size = local_path.stat().st_size
+        if max_size and actual_size > max_size:
+            raise RuntimeError(f"Downloaded file exceeds the configured limit ({_size(max_size)}).")
 
         proc = await asyncio.create_subprocess_exec(
             ffprobe, "-v", "error",
@@ -272,7 +285,7 @@ async def _ffprobe_video(client, target, obj, attr, work_dir):
         if fps:
             lines.append(f"Frame rate: {escape(fps)} FPS")
         if video.get("bit_rate"):
-            lines.append(f"Video bitrate: {_size(int(video['bit_rate']))}/s")
+            lines.append(f"Video bitrate: {_bitrate(video['bit_rate'])}")
         if audio:
             audio_parts = []
             if audio.get("codec_name"):
@@ -286,12 +299,12 @@ async def _ffprobe_video(client, target, obj, attr, work_dir):
             if audio_parts:
                 lines.append(f"Audio: {escape(' · '.join(audio_parts))}")
             if audio.get("bit_rate"):
-                lines.append(f"Audio bitrate: {_size(int(audio['bit_rate']))}/s")
+                lines.append(f"Audio bitrate: {_bitrate(audio['bit_rate'])}")
         else:
             lines.append("Audio: No audio stream")
 
         if fmt.get("bit_rate"):
-            lines.append(f"Overall bitrate: {_size(int(fmt['bit_rate']))}/s")
+            lines.append(f"Overall bitrate: {_bitrate(fmt['bit_rate'])}")
         if fmt.get("size"):
             lines.append(f"Probed file size: {_size(int(fmt['size']))}")
         lines.append("Source downloaded temporarily; deleted after inspection.")
