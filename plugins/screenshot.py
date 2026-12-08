@@ -16,7 +16,7 @@ from utils.cancel_state import (
     OperationCancelled, clear, get_phase, is_cancelled, set_phase, start_phase,
 )
 from utils.helpers import get_media_info
-from utils.progress import fmt_bytes, progress_cb
+from utils.progress import fmt_bytes, progress_cb, make_bar
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -225,7 +225,11 @@ async def cmd_screenshot(client, msg: Message):
             now = time.monotonic()
             if now - last_status_edit >= 4 or index == len(timestamps):
                 last_status_edit = now
-                await status.edit(f"🎞 Extracted screenshot {index}/{len(timestamps)}...")
+                percent = index / len(timestamps) * 100
+                await status.edit(
+                    f"🎞 Extracting screenshots...\n{make_bar(percent)} **{percent:.1f}%**\n"
+                    f"Frames: {index}/{len(timestamps)}"
+                )
 
         if is_cancelled(user_id):
             raise OperationCancelled()
