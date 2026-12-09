@@ -51,6 +51,10 @@ HELP_TEXT = """
 <code>{p}status</code> — Detailed system and bot resource report
 <code>{p}clear_storage</code> — Delete ALL contents inside temp/
 
+<b>AI</b>
+<code>{p}ai &lt;question&gt;</code> — Ask Qwen AI
+<code>{p}ai</code> — Reply to a text message to ask about it
+
 <b>CHAT</b>
 <code>{p}del</code> — Delete the replied-to message or a message range
 
