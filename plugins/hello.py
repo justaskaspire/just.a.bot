@@ -43,7 +43,7 @@ HELP_TEXT = """
 
 🟢 <code>{p}clear_storage</code> — Delete temporary files to free up storage.
 
-🟣 <code>{p}ai</code> — Ask Google Gemini questions or analyse supported text, photos, videos, audio and documents.
+🟣 <code>{p}ai</code> — Gemini assistant: analyse text/media, search the web with sources, inspect public URLs, and run selected JustaBot commands when requested.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
 🟣 <code>{p}tts</code> — Convert text into speech.
 
