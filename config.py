@@ -19,3 +19,10 @@ class Config:
         if value.strip()
     ]
     AUTO_COPY_DEST_CHAT_ID = int(os.environ.get("AUTO_COPY_DEST_CHAT_ID", "0"))
+
+    # Optional Cloudflare Workers AI configuration for the .ai command.
+    CLOUDFLARE_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
+    CLOUDFLARE_API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+    CLOUDFLARE_AI_MODEL = os.environ.get(
+        "CLOUDFLARE_AI_MODEL", "@cf/qwen/qwen3.8-27b"
+    )
