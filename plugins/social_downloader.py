@@ -253,7 +253,16 @@ async def cmd_social_download(client, msg: Message):
         await msg.edit(f"❌ {exc}")
         return
 
+    host = (urlparse(url).hostname or "").lower()
+    path = urlparse(url).path.lower()
+    auto_instagram_post = (
+        len(args) < 3 and host.endswith("instagram.com") and path.startswith("/p/")
+    )
     mode = args[2].lower() if len(args) > 2 else "video"
+    # Instagram /p/ links can contain either photos or videos. Try photos first,
+    # then fall back to yt-dlp only when gallery-dl finds no photos.
+    if auto_instagram_post:
+        mode = "photo"
     if mode not in ("video", "audio", "photo"):
         await msg.edit(f"Usage: `{P}dl <url> [audio|photo]`")
         return
@@ -309,7 +318,29 @@ async def cmd_social_download(client, msg: Message):
                         f"📦 Downloaded: {fmt_bytes(current_size)}\n"
                         f"⏱️ Elapsed: {fmt_eta(time.monotonic() - started)}"
                     )
-                result = await task
+                try:
+                    result = await task
+                except Exception as photo_error:
+                    photo_error_text = str(photo_error).lower()
+                    requires_instagram_auth = any(
+                        marker in photo_error_text
+                        for marker in ("401", "unauthorized", "rejected", "login page", "challenge")
+                    )
+                    if not auto_instagram_post or requires_instagram_auth:
+                        raise
+                    await safe_edit(
+                        status,
+                        "ℹ️ No photos found in this Instagram post. Trying video download…"
+                    )
+                    mode = "video"
+                    state.update({"status": "starting", "downloaded": 0, "total": 0, "speed": 0})
+                    task = asyncio.create_task(
+                        asyncio.to_thread(_download_sync, url, work_dir, "video", state)
+                    )
+                    while not task.done():
+                        await asyncio.sleep(2)
+                        await safe_edit(status, _progress_text(state, started, mode))
+                    result = await task
             else:
                 task = asyncio.create_task(
                     asyncio.to_thread(_download_sync, url, work_dir, mode, state)
