@@ -1,5 +1,6 @@
 """utils/progress.py — Progress bar helpers for download/upload."""
 import time
+import logging
 import psutil
 from utils.cancel_state import is_cancelled, OperationCancelled   
 
@@ -83,6 +84,23 @@ def ul_text(current: int, total: int, start_time: float) -> str:
     return dl_text(current, total, start_time, op="Upload")
 
 
+async def safe_edit(message, text: str, **kwargs) -> bool:
+    """Edit a Telegram status message without letting duplicate edits stop a job."""
+    current = getattr(message, "text", None) or getattr(message, "caption", None)
+    if current == text:
+        return False
+    try:
+        await message.edit(text, **kwargs)
+        return True
+    except Exception as exc:
+        error_name = type(exc).__name__.lower()
+        error_text = str(exc).lower()
+        if "messagenotmodified" in error_name or "message_not_modified" in error_text or "message is not modified" in error_text:
+            return False
+        logging.warning("Could not update Telegram progress message: %s", exc)
+        return False
+
+
 # ── Pyrogram progress callback ────────────────────────────────────────────────
 
 async def progress_cb(current: int, total: int,
@@ -99,6 +117,6 @@ async def progress_cb(current: int, total: int,
         return
     last_edit[0] = now
     try:
-        await status_msg.edit(dl_text(current, total, t0, op, fname))
+        await safe_edit(status_msg, dl_text(current, total, t0, op, fname))
     except Exception:
         pass
