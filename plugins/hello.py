@@ -29,6 +29,7 @@ HELP_TEXT = """
 <code>{p}batch &lt;url&gt; &lt;end_id&gt;</code> — Download a range of messages
 <code>{p}dl &lt;url&gt;</code> — Download YouTube, Instagram or TikTok video (max 720p)
 <code>{p}dl &lt;url&gt; audio</code> — Download MP3 audio from a supported link
+<code>{p}dl &lt;Instagram url&gt; photo</code> — Download Instagram photo(s), including carousel posts
 <code>{p}compress</code> — Reply to a video to compress it (live size/time progress)
 <code>{p}extractaudio [mp3|m4a|wav|aac|flac]</code> — Extract audio from a replied video (default: MP3)
 <code>{p}cut &lt;start&gt; &lt;end&gt;</code> — Reply to a video to extract a section (fast, no re-encoding)
@@ -53,7 +54,7 @@ HELP_TEXT = """
 <code>{p}del</code> — Delete the replied-to message or a message range
 
 <b>TRANSLATION</b>
-<code>{p}translate</code> — Reply to a message to translate it into English
+<code>{p}translate</code> — Translate a replied message into English
 <code>{p}translate ru</code> — Translate the replied message into Russian
 
 <b>TOOLS</b>
