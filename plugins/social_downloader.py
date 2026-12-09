@@ -70,7 +70,7 @@ def _instagram_cookie_file(work_dir: Path):
             "A raw sessionid or browser cookie header is not enough."
         )
     cookie_path = work_dir / "instagram_cookies.txt"
-    cookie_path.write_text(cookie_text + "\\n", encoding="utf-8")
+    cookie_path.write_text(cookie_text + "\n", encoding="utf-8")
     try:
         cookie_path.chmod(0o600)
     except OSError:
