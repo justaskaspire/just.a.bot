@@ -83,7 +83,7 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
             raise RuntimeError(
                 "Instagram rejected the public GraphQL request (401). "
                 "This can happen when Instagram rate-limits or blocks the hosting server's IP. "
-                "The bot currently has no Instagram login cookies, so this post cannot be fetched anonymously."
+                "The bot has no authenticated Instagram session, so this post cannot be fetched anonymously."
             )
         raise RuntimeError(details[-700:])
     if not files:
