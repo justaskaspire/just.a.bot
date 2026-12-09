@@ -52,8 +52,9 @@ HELP_TEXT = """
 <code>{p}clear_storage</code> — Delete ALL contents inside temp/
 
 <b>AI</b>
-<code>{p}ai &lt;question&gt;</code> — Ask Qwen AI
-<code>{p}ai</code> — Reply to a text message to ask about it
+<code>{p}ai &lt;question&gt;</code> — Ask Google Gemini a text question
+<code>{p}ai</code> — Reply to text, a photo, video, audio or supported document for automatic analysis
+<code>{p}ai &lt;question&gt;</code> — Add a question when replying to or sending supported media
 
 <b>CHAT</b>
 <code>{p}del</code> — Delete the replied-to message or a message range
