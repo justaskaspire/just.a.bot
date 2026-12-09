@@ -1,8 +1,9 @@
 """Download public YouTube, Instagram and TikTok media with yt-dlp.
 
 Usage:
-  .dl <url>         Download video (up to 720p)
-  .dl <url> audio   Extract MP3 audio
+  .dl <url>          Download video (up to 720p)
+  .dl <url> audio    Extract MP3 audio
+  .dl <Instagram URL> photo  Download Instagram photo(s)
 
 Downloads are temporary, serialized, and size-limited for small hosting plans.
 """
@@ -14,7 +15,7 @@ from urllib.parse import urlparse
 
 import psutil
 from pyrogram import filters
-from pyrogram.types import Message
+from pyrogram.types import InputMediaPhoto, Message
 from yt_dlp import YoutubeDL
 
 from bot import app
@@ -25,11 +26,11 @@ P = Config.CMD_PREFIX
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
-# Keep well below the host's 512 MB disk allocation and leave room for the app.
 MAX_MEDIA_BYTES = 140 * 1024 * 1024
 MIN_FREE_BYTES = 100 * 1024 * 1024
 DOWNLOAD_LOCK = asyncio.Lock()
 ALLOWED_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com")
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
 def _validate_url(raw_url: str) -> str:
@@ -49,13 +50,13 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         state["status"] = data.get("status", state.get("status", "downloading"))
         state["downloaded"] = int(data.get("downloaded_bytes") or 0)
         state["total"] = int(data.get("total_bytes") or data.get("total_bytes_estimate") or 0)
-        state["speed"] = float(data.get(" speed") or data.get("speed") or 0)
+        state["speed"] = float(data.get("speed") or 0)
         state["eta"] = data.get("eta")
         state["filename"] = Path(data.get("filename") or "").name
 
     options = {
         "outtmpl": str(work_dir / "%(title).70s-%(id)s.%(ext)s"),
-        "noplaylist": True,
+        "noplaylist": mode != "photo",
         "quiet": True,
         "no_warnings": True,
         "no_color": True,
@@ -79,6 +80,8 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
                 "preferredquality": "128",
             }],
         })
+    elif mode == "photo":
+        options.update({"format": "best"})
     else:
         options.update({
             "format": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/best[height<=720]/best",
@@ -93,6 +96,20 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         state["status"] = "finished"
 
     files = [p for p in work_dir.iterdir() if p.is_file() and p.stat().st_size > 0]
+    if mode == "photo":
+        outputs = sorted(
+            (p for p in files if p.suffix.lower() in IMAGE_EXTENSIONS),
+            key=lambda p: p.name,
+        )
+        if not outputs:
+            raise RuntimeError("No downloadable photo was found. Check that the Instagram post is public and contains photos.")
+        total_size = sum(p.stat().st_size for p in outputs)
+        if total_size > MAX_MEDIA_BYTES:
+            raise RuntimeError(
+                f"Photos total {fmt_bytes(total_size)}; the total limit is {fmt_bytes(MAX_MEDIA_BYTES)}."
+            )
+        return [str(p) for p in outputs]
+
     if not files:
         raise RuntimeError("The downloader finished but produced no media file.")
     output = max(files, key=lambda p: p.stat().st_mtime)
@@ -116,12 +133,11 @@ def _progress_text(state: dict, started: float, mode: str) -> str:
     )
     size_line = f"{fmt_bytes(current)} / {fmt_bytes(total)}" if total else f"{fmt_bytes(current)} downloaded"
     title = state.get("title") or state.get("filename") or "Preparing media…"
-    phase = "Extracting MP3" if mode == "audio" else "Downloading video"
+    phase = {"audio": "Extracting MP3", "photo": "Downloading Instagram photo(s)"}.get(mode, "Downloading video")
     if state.get("status") == "finished":
         phase = "Preparing upload"
     return (
-        f"**{phase}**\n"
-        f"{title[:90]}\n\n"
+        f"**{phase}**\n{title[:90]}\n\n"
         f"{make_bar(pct)} **{pct:.1f}%**\n"
         f"📦 Size: {size_line}\n"
         f"🚀 Speed: {fmt_bytes(speed)}/s\n"
@@ -138,7 +154,8 @@ async def cmd_social_download(client, msg: Message):
         await msg.edit(
             f"**Social media downloader**\n\n"
             f"Usage: `{P}dl <url>` — video\n"
-            f"`{P}dl <url> audio` — MP3 audio\n\n"
+            f"`{P}dl <url> audio` — MP3 audio\n"
+            f"`{P}dl <Instagram url> photo` — photo(s)\n\n"
             "Supported: YouTube, Instagram and TikTok."
         )
         return
@@ -150,8 +167,11 @@ async def cmd_social_download(client, msg: Message):
         return
 
     mode = args[2].lower() if len(args) > 2 else "video"
-    if mode not in ("video", "audio"):
-        await msg.edit(f"Usage: `{P}dl <url> [audio]`")
+    if mode not in ("video", "audio", "photo"):
+        await msg.edit(f"Usage: `{P}dl <url> [audio|photo]`")
+        return
+    if mode == "photo" and "instagram.com" not in (urlparse(url).hostname or "").lower():
+        await msg.edit("❌ Photo mode is currently for Instagram links only.")
         return
 
     if DOWNLOAD_LOCK.locked():
@@ -175,7 +195,6 @@ async def cmd_social_download(client, msg: Message):
 
     try:
         async with DOWNLOAD_LOCK:
-            # Recheck after waiting for the lock.
             free = psutil.disk_usage(str(TEMP)).free
             if free < MIN_FREE_BYTES:
                 raise RuntimeError(f"Only {fmt_bytes(free)} disk space is free; need a {fmt_bytes(MIN_FREE_BYTES)} reserve.")
@@ -184,11 +203,37 @@ async def cmd_social_download(client, msg: Message):
             while not task.done():
                 await asyncio.sleep(2)
                 await safe_edit(status, _progress_text(state, started, mode))
-            output = Path(await task)
-            size = output.stat().st_size
+            result = await task
             elapsed = time.monotonic() - started
-            await safe_edit(status, f"⬆️ Uploading…\n📦 File size: {fmt_bytes(size)}\n⏱️ Elapsed: {fmt_eta(elapsed)}")
 
+            if mode == "photo":
+                outputs = [Path(item) for item in result]
+                total_size = sum(item.stat().st_size for item in outputs)
+                await safe_edit(
+                    status,
+                    f"⬆️ Uploading {len(outputs)} photo(s)…\n"
+                    f"📦 Total size: {fmt_bytes(total_size)}\n"
+                    f"⏱️ Elapsed: {fmt_eta(elapsed)}"
+                )
+                for offset in range(0, len(outputs), 10):
+                    batch = outputs[offset:offset + 10]
+                    media = [
+                        InputMediaPhoto(str(item), caption=f"📸 Instagram photo(s) · {len(outputs)} item(s)" if offset == 0 and i == 0 else None)
+                        for i, item in enumerate(batch)
+                    ]
+                    await client.send_media_group(msg.chat.id, media)
+                await safe_edit(
+                    status,
+                    f"✅ **Instagram photo download completed**\n"
+                    f"Photos: **{len(outputs)}**\n"
+                    f"Total size: **{fmt_bytes(total_size)}**\n"
+                    f"Total time: **{fmt_eta(time.monotonic() - started)}**"
+                )
+                return
+
+            output = Path(result)
+            size = output.stat().st_size
+            await safe_edit(status, f"⬆️ Uploading…\n📦 File size: {fmt_bytes(size)}\n⏱️ Elapsed: {fmt_eta(elapsed)}")
             caption = (
                 f"🎵 **Social media audio**\nSize: {fmt_bytes(size)}"
                 if mode == "audio"
