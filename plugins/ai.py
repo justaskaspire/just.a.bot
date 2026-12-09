@@ -442,6 +442,7 @@ async def cmd_ai(client, msg: Message):
     headers = {
         "x-goog-api-key": Config.GEMINI_API_KEY,
         "Content-Type": "application/json",
+        "Api-Revision": "2026-05-20",
     }
 
     try:
