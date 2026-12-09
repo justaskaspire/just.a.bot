@@ -1,4 +1,5 @@
 from pyrogram import filters
+import os
 from pyrogram.types import Message
 from config import Config
 from bot import app
@@ -22,53 +23,39 @@ from plugins.ai import *
 P = Config.CMD_PREFIX
 
 HELP_TEXT = """
-<b>USERBOT COMMANDS</b>
+🤖 JUSTABOT · {sha}
 
-<b>DOWNLOADING & MEDIA</b>
-<code>{p}get</code> — Reply to a media message to download it and send it here
-<code>{p}get &lt;url&gt;</code> — Download from a t.me link (channels, groups, topics)
-<code>{p}batch &lt;url&gt; &lt;end_id&gt;</code> — Download a range of messages
-<code>{p}dl &lt;url&gt;</code> — Download YouTube, Instagram or TikTok video (max 720p)
-<code>{p}dl &lt;url&gt; audio</code> — Download MP3 audio from a supported link
-<code>{p}dl &lt;Instagram/TikTok url&gt; photo</code> — Download up to 10 photos from a post/carousel
-<code>{p}compress</code> — Reply to a video to compress it (live size/time progress)
-<code>{p}extractaudio [mp3|m4a|wav|aac|flac]</code> — Extract audio from a replied video (default: MP3)
-<code>{p}cut &lt;start&gt; &lt;end&gt;</code> — Reply to a video to extract a section (fast, no re-encoding)
-<code>{p}split &lt;minutes&gt;</code> — Split the entire replied video into clips of that many minutes
-<code>{p}screenshot</code> — Extract one screenshot from the middle of a replied video
-<code>{p}screenshot 5|10|15|20</code> — Extract that many evenly spaced screenshots
-<code>{p}screenshot 00:00:15</code> — Extract a frame at a specific timestamp
-<code>{p}ren &lt;url&gt; &lt;end_id&gt;</code> — Forward messages from the linked message ID
-<code>{p}renfull &lt;url&gt; &lt;end_id&gt;</code> — Forward messages with original source attribution
-<code>{p}cancel</code> — Cancel an active operation
+🔵 <code>{p}dl</code> — Download videos, photos and other supported media from YouTube, Instagram and TikTok.
+🔵 <code>{p}get</code> — Download media from a Telegram message or a linked Telegram message.
+🔵 <code>{p}batch</code> — Download a range of Telegram messages.
+🔵 <code>{p}ren</code> — Forward messages from a linked Telegram message ID.
+🔵 <code>{p}renfull</code> — Forward messages with original source attribution.
 
-<b>CORE</b>
-<code>{p}ping</code> — Telegram latency
-<code>{p}id</code> — Chat/message/user ID
-<code>{p}info [@user]</code> — User information; reply to a message for basic message/media details
-<code>{p}size</code> — Reply to media to show file size in MB only
-<code>{p}ffprobe</code> — Reply to a video for advanced FFprobe video/audio metadata
-<code>{p}status</code> — Detailed system and bot resource report
-<code>{p}clear_storage</code> — Delete ALL contents inside temp/
+🟣 <code>{p}info</code> — Display user information or basic details about replied-to media.
+🟣 <code>{p}size</code> — Display the file size in MB.
+🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
-<b>AI</b>
-<code>{p}ai &lt;question&gt;</code> — Ask Google Gemini a text question
-<code>{p}ai</code> — Reply to text, a photo, video, audio or supported document for automatic analysis
-<code>{p}ai &lt;question&gt;</code> — Add a question when replying to or sending supported media
+🟠 <code>{p}compress</code> — Compress videos with live progress, elapsed time and output-size tracking.
+🟠 <code>{p}cut</code> — Extract a video section using start and end times.
+🟠 <code>{p}split</code> — Split a video into clips of a specified duration.
+🟠 <code>{p}screenshot</code> — Capture frames from a video at intervals or specific timestamps.
+🟠 <code>{p}extractaudio</code> — Extract audio from videos in MP3, M4A, WAV, AAC or FLAC.
 
-<b>CHAT</b>
-<code>{p}del</code> — Delete the replied-to message or a message range
+🟢 <code>{p}clear_storage</code> — Delete temporary files to free up storage.
 
-<b>TRANSLATION</b>
-<code>{p}translate</code> — Translate a replied message into English
-<code>{p}translate ru</code> — Translate the replied message into Russian
+🟣 <code>{p}ai</code> — Ask Google Gemini questions or analyse supported text, photos, videos, audio and documents.
+🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
+🟣 <code>{p}tts</code> — Convert text into speech.
 
-<b>TOOLS</b>
-<code>{p}tts &lt;language&gt; &lt;text&gt;</code> — Text to speech
+⚪ <code>{p}ping</code> — Check Telegram latency.
+⚪ <code>{p}status</code> — Display bot and system status.
+⚪ <code>{p}id</code> — Retrieve Telegram user, chat and message IDs.
+⚪ <code>{p}del</code> — Delete replied-to messages or message ranges.
+⚪ <code>{p}cancel</code> — Cancel an active operation.
 """.strip()
 
 
 @app.on_message(filters.me & filters.command("help", prefixes=P))
 async def cmd_help(_, msg: Message):
     print(f"[DIAG] help handler executed; message_id={msg.id}; prefix={P!r}", flush=True)
-    await msg.edit(HELP_TEXT.format(p=P))
+    await msg.edit(HELP_TEXT.format(p=P, sha=os.getenv("DEPLOY_COMMIT", "unknown")[:7]))
