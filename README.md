@@ -44,6 +44,12 @@ Never commit `.env`, `session_string.txt`, or any Telegram session file. A sessi
 - `AUTO_COPY_SOURCE_CHAT_IDS`: optional comma-separated source chat IDs for automatic media copying.
 - `AUTO_COPY_DEST_CHAT_ID`: destination chat ID for automatic media copying; leave both unset to keep it inactive.
 
+### Instagram photo downloads
+
+Instagram photo posts can reject anonymous requests. To enable authenticated fallback, set `INSTAGRAM_COOKIES` in the hosting environment to the complete contents of a Netscape-format `cookies.txt` exported from a browser where you are logged in to Instagram. Alternatively, set `INSTAGRAM_COOKIES_FILE` to the path of a cookies file already present on the host. Restart the bot after changing either variable.
+
+Treat these cookies like a password: do not commit them to GitHub, put them in source code, or send them in Telegram/chat. Cookies can expire and may need to be refreshed. This does not bypass private-account permissions; the logged-in account must already be allowed to view the post.
+
 ## Attribution
 
 See `ATTRIBUTION.md` for the upstream project and permission note.
