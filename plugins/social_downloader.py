@@ -9,6 +9,8 @@ Downloads are temporary, serialized, and size-limited for small hosting plans.
 """
 import asyncio
 import shutil
+import subprocess
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -31,6 +33,7 @@ MIN_FREE_BYTES = 100 * 1024 * 1024
 DOWNLOAD_LOCK = asyncio.Lock()
 ALLOWED_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_INSTAGRAM_PHOTOS = 10
 
 
 def _validate_url(raw_url: str) -> str:
@@ -43,6 +46,42 @@ def _validate_url(raw_url: str) -> str:
     if parsed.username or parsed.password:
         raise ValueError("URLs containing login credentials are not accepted.")
     return raw_url.strip()
+
+
+def _download_instagram_photos_sync(url: str, work_dir: Path):
+    """Download Instagram still images with gallery-dl (yt-dlp is video/audio-only)."""
+    command = [
+        sys.executable, "-m", "gallery_dl",
+        "--config-ignore",
+        "--no-colors",
+        "--directory", str(work_dir.resolve()),
+        "--range", f"1-{MAX_INSTAGRAM_PHOTOS}",
+        "--option", "extractor.instagram.videos=false",
+        url,
+    ]
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=120, check=False
+    )
+    files = sorted(
+        (p for p in work_dir.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS),
+        key=lambda p: p.name,
+    )
+    if result.returncode != 0 and not files:
+        details = (result.stderr or result.stdout or "gallery-dl returned no details").strip()
+        raise RuntimeError(details[-700:])
+    if not files:
+        details = (result.stderr or result.stdout or "").strip()
+        raise RuntimeError(
+            "gallery-dl found no Instagram photos. The post may be private, "
+            "login-restricted, unavailable, or Instagram may be blocking anonymous access. "
+            + details[-350:]
+        )
+    total_size = sum(p.stat().st_size for p in files)
+    if total_size > MAX_MEDIA_BYTES:
+        raise RuntimeError(
+            f"Photo set is {fmt_bytes(total_size)}; the limit is {fmt_bytes(MAX_MEDIA_BYTES)}."
+        )
+    return [str(p) for p in files]
 
 
 def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
@@ -80,8 +119,6 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
                 "preferredquality": "128",
             }],
         })
-    elif mode == "photo":
-        options.update({"format": "best"})
     else:
         options.update({
             "format": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/best[height<=720]/best",
@@ -96,20 +133,6 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         state["status"] = "finished"
 
     files = [p for p in work_dir.iterdir() if p.is_file() and p.stat().st_size > 0]
-    if mode == "photo":
-        outputs = sorted(
-            (p for p in files if p.suffix.lower() in IMAGE_EXTENSIONS),
-            key=lambda p: p.name,
-        )
-        if not outputs:
-            raise RuntimeError("No downloadable photo was found. Check that the Instagram post is public and contains photos.")
-        total_size = sum(p.stat().st_size for p in outputs)
-        if total_size > MAX_MEDIA_BYTES:
-            raise RuntimeError(
-                f"Photos total {fmt_bytes(total_size)}; the total limit is {fmt_bytes(MAX_MEDIA_BYTES)}."
-            )
-        return [str(p) for p in outputs]
-
     if not files:
         raise RuntimeError("The downloader finished but produced no media file.")
     output = max(files, key=lambda p: p.stat().st_mtime)
@@ -199,11 +222,27 @@ async def cmd_social_download(client, msg: Message):
             if free < MIN_FREE_BYTES:
                 raise RuntimeError(f"Only {fmt_bytes(free)} disk space is free; need a {fmt_bytes(MIN_FREE_BYTES)} reserve.")
 
-            task = asyncio.create_task(asyncio.to_thread(_download_sync, url, work_dir, mode, state))
-            while not task.done():
-                await asyncio.sleep(2)
-                await safe_edit(status, _progress_text(state, started, mode))
-            result = await task
+            if mode == "photo":
+                task = asyncio.create_task(
+                    asyncio.to_thread(_download_instagram_photos_sync, url, work_dir)
+                )
+                while not task.done():
+                    await asyncio.sleep(2)
+                    await safe_edit(
+                        status,
+                        f"**Downloading Instagram photos**\\n"
+                        f"📸 Downloading up to {MAX_INSTAGRAM_PHOTOS} images…\\n"
+                        f"⏱️ Elapsed: {fmt_eta(time.monotonic() - started)}"
+                    )
+                result = await task
+            else:
+                task = asyncio.create_task(
+                    asyncio.to_thread(_download_sync, url, work_dir, mode, state)
+                )
+                while not task.done():
+                    await asyncio.sleep(2)
+                    await safe_edit(status, _progress_text(state, started, mode))
+                result = await task
             elapsed = time.monotonic() - started
 
             if mode == "photo":
