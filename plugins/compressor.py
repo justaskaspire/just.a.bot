@@ -15,7 +15,7 @@ from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
 )
 from utils.helpers import get_media_info
-from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar
+from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -136,7 +136,7 @@ async def cmd_compress(client, msg: Message):
         target_size = int((225_000 + 60_000) * duration / 8 * 1.04)
         set_phase(user_id, "compressing")
         encode_started = time.monotonic()
-        await status.edit(_compression_status(0, 0, 0, target_size, 1))
+        await safe_edit(status, _compression_status(0, 0, 0, target_size, 1))
 
         pass_log = work_dir / "ffmpeg2pass"
         video_filter = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23"
@@ -182,7 +182,7 @@ async def cmd_compress(client, msg: Message):
                         overall = (encode_pass - 1) * 50 + pass_pct * 0.5
                         output_size = output_path.stat().st_size if output_path.exists() else 0
                         elapsed = time.monotonic() - encode_started
-                        await status.edit(_compression_status(overall, elapsed, output_size, target_size, encode_pass))
+                        await safe_edit(status, _compression_status(overall, elapsed, output_size, target_size, encode_pass))
 
             return_code = await process.wait()
             if return_code != 0:
@@ -192,9 +192,9 @@ async def cmd_compress(client, msg: Message):
             raise RuntimeError("FFmpeg did not create a valid compressed video.")
 
         compressed_size = output_path.stat().st_size
-        await status.edit(f"⚙️ **Compression complete**\n{make_bar(100)} **100.0%**")
+        await safe_edit(status, f"⚙️ **Compression complete**\n{make_bar(100)} **100.0%**")
         set_phase(user_id, "uploading")
-        await status.edit(
+        await safe_edit(status, 
             "⬆️ Uploading compressed video...\n"
             f"Original: {fmt_bytes(actual_size)}\nCompressed: {fmt_bytes(compressed_size)}"
         )
@@ -210,12 +210,12 @@ async def cmd_compress(client, msg: Message):
         if process and process.returncode is None:
             process.terminate()
             await process.wait()
-        await status.edit("🛑 Compression cancelled.")
+        await safe_edit(status, "🛑 Compression cancelled.")
         await asyncio.sleep(3)
         await status.delete()
     except Exception as e:
         try:
-            await status.edit(f"❌ Compression failed: `{str(e)[:250]}`")
+            await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")
         except Exception:
             pass
     finally:
