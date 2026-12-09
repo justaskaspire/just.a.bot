@@ -179,7 +179,7 @@ def _wants_command_action(prompt):
         text,
     )
     action_words = re.search(
-        r"\b(run|execute|use|start|download|compress|cut|split|screenshot|extract|translate|convert|check|probe|forward|batch)\b",
+        r"\b(run|execute|start|download|compress|cut|split|screenshot|capture|extract|translate|convert|probe|forward|batch)\b",
         text,
     )
     return bool(direct_command or action_words)
@@ -205,7 +205,7 @@ def _interaction_tools(enable_commands):
                     "command": {
                         "type": "string",
                         "enum": sorted(AI_ALLOWED_COMMANDS),
-                        "description": "The exact command name without the configured prefix.",
+                        "description": "Choose the command matching the requested task. Available commands: " + "; ".join(f"{name}: {description}" for name, description in AI_COMMAND_DESCRIPTIONS.items()),
                     },
                     "arguments": {
                         "type": "string",
@@ -397,6 +397,7 @@ async def cmd_ai(client, msg: Message):
     replied = msg.reply_to_message
     if media_message is None and replied:
         media_message = replied if _media_details(replied) else None
+    user_instruction = prompt
     if not prompt and replied and media_message is None:
         prompt = _message_prompt(replied)
 
@@ -500,7 +501,7 @@ async def cmd_ai(client, msg: Message):
                         + (str(feedback)[:100] or "unknown")
                     )
             else:
-                enable_commands = _wants_command_action(prompt)
+                enable_commands = _wants_command_action(user_instruction)
                 answer = await _request_interactions(
                     session,
                     headers,
