@@ -3,7 +3,7 @@
 Usage:
   .dl <url>          Download video (up to 720p)
   .dl <url> audio    Extract MP3 audio
-  .dl <Instagram URL> photo  Download Instagram photo(s)
+  .dl <Instagram/TikTok URL> photo  Download photo posts
 
 Downloads are temporary, serialized, and size-limited for small hosting plans.
 """
@@ -33,7 +33,7 @@ MIN_FREE_BYTES = 100 * 1024 * 1024
 DOWNLOAD_LOCK = asyncio.Lock()
 ALLOWED_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
-MAX_INSTAGRAM_PHOTOS = 10
+MAX_PHOTOS = 10
 
 
 def _validate_url(raw_url: str) -> str:
@@ -48,20 +48,25 @@ def _validate_url(raw_url: str) -> str:
     return raw_url.strip()
 
 
-def _download_instagram_photos_sync(url: str, work_dir: Path):
-    """Download Instagram still images with gallery-dl (yt-dlp is video/audio-only)."""
+def _download_photos_sync(url: str, work_dir: Path, platform: str):
+    """Download still images/slideshows with gallery-dl."""
+    options = (
+        ["--option", "extractor.instagram.videos=false"]
+        if platform == "instagram"
+        else [
+            "--option", "extractor.tiktok.photos=true",
+            "--option", "extractor.tiktok.videos=false",
+            "--option", "extractor.tiktok.audio=false",
+        ]
+    )
     command = [
         sys.executable, "-m", "gallery_dl",
-        "--config-ignore",
-        "--no-colors",
+        "--config-ignore", "--no-colors",
         "--directory", str(work_dir.resolve()),
-        "--range", f"1-{MAX_INSTAGRAM_PHOTOS}",
-        "--option", "extractor.instagram.videos=false",
-        url,
+        "--range", f"1-{MAX_PHOTOS}",
+        *options, url,
     ]
-    result = subprocess.run(
-        command, capture_output=True, text=True, timeout=120, check=False
-    )
+    result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
     files = sorted(
         (p for p in work_dir.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS),
         key=lambda p: p.name,
@@ -72,17 +77,16 @@ def _download_instagram_photos_sync(url: str, work_dir: Path):
     if not files:
         details = (result.stderr or result.stdout or "").strip()
         raise RuntimeError(
-            "gallery-dl found no Instagram photos. The post may be private, "
-            "login-restricted, unavailable, or Instagram may be blocking anonymous access. "
+            f"gallery-dl found no {platform.title()} photos. The post may be private, "
+            "login-restricted, unavailable, or the platform may be blocking anonymous access. "
             + details[-350:]
         )
+    if len(files) > MAX_PHOTOS:
+        files = files[:MAX_PHOTOS]
     total_size = sum(p.stat().st_size for p in files)
     if total_size > MAX_MEDIA_BYTES:
-        raise RuntimeError(
-            f"Photo set is {fmt_bytes(total_size)}; the limit is {fmt_bytes(MAX_MEDIA_BYTES)}."
-        )
+        raise RuntimeError(f"Photo set is {fmt_bytes(total_size)}; the limit is {fmt_bytes(MAX_MEDIA_BYTES)}.")
     return [str(p) for p in files]
-
 
 def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
     def hook(data):
@@ -178,7 +182,7 @@ async def cmd_social_download(client, msg: Message):
             f"**Social media downloader**\n\n"
             f"Usage: `{P}dl <url>` — video\n"
             f"`{P}dl <url> audio` — MP3 audio\n"
-            f"`{P}dl <Instagram url> photo` — photo(s)\n\n"
+            f"`{P}dl <Instagram/TikTok url> photo` — photo(s)\n\n"
             "Supported: YouTube, Instagram and TikTok."
         )
         return
@@ -193,8 +197,13 @@ async def cmd_social_download(client, msg: Message):
     if mode not in ("video", "audio", "photo"):
         await msg.edit(f"Usage: `{P}dl <url> [audio|photo]`")
         return
-    if mode == "photo" and "instagram.com" not in (urlparse(url).hostname or "").lower():
-        await msg.edit("❌ Photo mode is currently for Instagram links only.")
+    if mode == "video" and "/photo/" in urlparse(url).path.lower():
+        mode = "photo"
+    if mode == "photo" and not any(
+        domain in (urlparse(url).hostname or "").lower()
+        for domain in ("instagram.com", "tiktok.com")
+    ):
+        await msg.edit("❌ Photo mode supports Instagram and TikTok links.")
         return
 
     if DOWNLOAD_LOCK.locked():
@@ -224,14 +233,14 @@ async def cmd_social_download(client, msg: Message):
 
             if mode == "photo":
                 task = asyncio.create_task(
-                    asyncio.to_thread(_download_instagram_photos_sync, url, work_dir)
+                    asyncio.to_thread(_download_photos_sync, url, work_dir, "tiktok" if "tiktok.com" in (urlparse(url).hostname or "").lower() else "instagram")
                 )
                 while not task.done():
                     await asyncio.sleep(2)
                     await safe_edit(
                         status,
-                        f"**Downloading Instagram photos**\\n"
-                        f"📸 Downloading up to {MAX_INSTAGRAM_PHOTOS} images…\\n"
+                        f"**Downloading social-media photos**\\n"
+                        f"📸 Downloading up to {MAX_PHOTOS} images…\\n"
                         f"⏱️ Elapsed: {fmt_eta(time.monotonic() - started)}"
                     )
                 result = await task
@@ -256,7 +265,8 @@ async def cmd_social_download(client, msg: Message):
                 )
                 for offset in range(0, len(outputs), 10):
                     batch = outputs[offset:offset + 10]
-                    caption = f"📸 Instagram photo(s) · {len(outputs)} item(s)" if offset == 0 else None
+                    platform_name = "TikTok" if "tiktok.com" in (urlparse(url).hostname or "").lower() else "Instagram"
+                    caption = f"📸 {platform_name} photo(s) · {len(outputs)} item(s)" if offset == 0 else None
                     if len(batch) == 1:
                         await client.send_photo(msg.chat.id, str(batch[0]), caption=caption)
                     else:
@@ -267,7 +277,7 @@ async def cmd_social_download(client, msg: Message):
                         await client.send_media_group(msg.chat.id, media)
                 await safe_edit(
                     status,
-                    f"✅ **Instagram photo download completed**\n"
+                    f"✅ **{platform_name} photo download completed**\n"
                     f"Photos: **{len(outputs)}**\n"
                     f"Total size: **{fmt_bytes(total_size)}**\n"
                     f"Total time: **{fmt_eta(time.monotonic() - started)}**"
