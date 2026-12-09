@@ -49,12 +49,12 @@ AI_ALLOWED_COMMANDS = {
     "translate", "tts", "ping", "status", "id",
 }
 AI_REPLY_REQUIRED = {
-    "get", "size", "ffprobe", "compress", "cut", "split",
+    "size", "ffprobe", "compress", "cut", "split",
     "screenshot", "extractaudio", "translate",
 }
 AI_COMMAND_DESCRIPTIONS = {
     "dl": "Download supported media from a YouTube, Instagram or TikTok URL. arguments must contain the URL and optional mode such as audio or photo.",
-    "get": "Download media or text from the message being replied to. Requires a replied-to message.",
+    "get": "Download media or text from a replied-to message, or download a Telegram message using its t.me URL in arguments.",
     "batch": "Download a range of Telegram messages. arguments must contain a Telegram message URL and ending message ID.",
     "info": "Show information about the replied-to message or current chat/user.",
     "size": "Show the file size of replied-to media. Requires a replied-to message.",
@@ -172,7 +172,7 @@ def _wants_command_action(prompt):
     text = (prompt or "").lower()
     if not text:
         return False
-    if re.search(r"\b(what does|what is|explain|describe|how does|how to|list|show me what)\b", text):
+    if re.search(r"\b(what does|what is|explain|describe|how does|how to|how do i|list|show me what)\b", text):
         return False
     direct_command = re.search(
         r"(?<!\w)\.(?:dl|get|batch|info|size|ffprobe|compress|cut|split|screenshot|extractaudio|translate|tts|ping|status|id)\b",
@@ -233,6 +233,8 @@ async def _run_justabot_command(client, msg, target_message, arguments):
         }
     if command in {"dl", "batch"} and not command_args:
         return {"ok": False, "error": f"The {P}{command} command requires arguments."}
+    if command == "get" and not command_args and target_message is None:
+        return {"ok": False, "error": "get needs a replied-to message or a Telegram message URL in arguments."}
     if command == "tts" and not command_args and target_message is None:
         return {"ok": False, "error": "tts needs text or a replied-to text message."}
 
