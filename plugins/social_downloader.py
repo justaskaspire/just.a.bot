@@ -8,6 +8,7 @@ Usage:
 Downloads are temporary, serialized, and size-limited for small hosting plans.
 """
 import asyncio
+import os
 import shutil
 import subprocess
 import sys
@@ -48,30 +49,61 @@ def _validate_url(raw_url: str) -> str:
     return raw_url.strip()
 
 
+def _instagram_cookie_file(work_dir: Path):
+    """Return a private temporary Netscape cookie file, if configured."""
+    configured_path = os.getenv("INSTAGRAM_COOKIES_FILE", "").strip()
+    if configured_path:
+        cookie_path = Path(configured_path).expanduser()
+        if not cookie_path.is_file():
+            raise RuntimeError("INSTAGRAM_COOKIES_FILE is set, but the file does not exist on the host.")
+        return cookie_path
+
+    cookie_text = os.getenv("INSTAGRAM_COOKIES", "").strip()
+    if not cookie_text:
+        return None
+
+    # gallery-dl expects a Netscape-format cookies.txt file, not a raw sessionid.
+    first_line = next((line.strip() for line in cookie_text.splitlines() if line.strip()), "")
+    if not first_line.startswith("#"):
+        raise RuntimeError(
+            "INSTAGRAM_COOKIES must contain a Netscape-format cookies.txt export. "
+            "A raw sessionid or browser cookie header is not enough."
+        )
+    cookie_path = work_dir / "instagram_cookies.txt"
+    cookie_path.write_text(cookie_text + "\\n", encoding="utf-8")
+    try:
+        cookie_path.chmod(0o600)
+    except OSError:
+        pass
+    return cookie_path
+
+
 def _download_photos_sync(url: str, work_dir: Path, platform: str):
-    """Download still images/slideshows with gallery-dl."""
+    """Download still images/slideshows, using Instagram cookies when configured."""
     if platform == "instagram":
-        # Instagram increasingly rejects anonymous requests to its REST media-info
-        # endpoint with 401. gallery-dl's GraphQL API mode is the documented
-        # alternative for public posts (some returned media may be lower resolution).
         options = [
-            "--option", "extractor.instagram.api=graphql",
             "--option", "extractor.instagram.videos=false",
         ]
+        cookie_path = _instagram_cookie_file(work_dir)
     else:
         options = [
             "--option", "extractor.tiktok.photos=true",
             "--option", "extractor.tiktok.videos=false",
             "--option", "extractor.tiktok.audio=false",
         ]
+        cookie_path = None
 
     command = [
         sys.executable, "-m", "gallery_dl",
         "--config-ignore", "--no-colors",
         "--directory", str(work_dir.resolve()),
         "--range", f"1-{MAX_PHOTOS}",
-        *options, url,
     ]
+    if cookie_path:
+        # gallery-dl's documented --cookies option accepts Netscape cookie files.
+        command.extend(["--cookies", str(cookie_path)])
+    command.extend([*options, url])
+
     result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
     files = sorted(
         (p for p in work_dir.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS),
@@ -79,18 +111,25 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
     )
     if result.returncode != 0 and not files:
         details = (result.stderr or result.stdout or "gallery-dl returned no details").strip()
-        if platform == "instagram" and ("401" in details or "unauthorized" in details.lower()):
+        lowered = details.lower()
+        if platform == "instagram" and ("401" in lowered or "unauthorized" in lowered or "login required" in lowered):
+            if cookie_path:
+                raise RuntimeError(
+                    "Instagram rejected the configured session (401). The cookies may be expired, "
+                    "invalid, or blocked. Export a fresh Netscape cookies.txt from a logged-in account "
+                    "and update INSTAGRAM_COOKIES in Bothosting."
+                )
             raise RuntimeError(
-                "Instagram rejected the public GraphQL request (401). "
-                "This can happen when Instagram rate-limits or blocks the hosting server's IP. "
-                "The bot has no authenticated Instagram session, so this post cannot be fetched anonymously."
+                "Instagram rejected the anonymous photo request (401). Configure a valid Netscape "
+                "cookies.txt in the Bothosting environment variable INSTAGRAM_COOKIES, then restart "
+                "the bot. Do not put Instagram cookies in GitHub or share them in chat."
             )
         raise RuntimeError(details[-700:])
     if not files:
         details = (result.stderr or result.stdout or "").strip()
         raise RuntimeError(
             f"gallery-dl found no {platform.title()} photos. The post may be private, "
-            "login-restricted, unavailable, or the platform may be blocking anonymous access. "
+            "login-restricted, unavailable, or the platform may be blocking access. "
             + details[-350:]
         )
     if len(files) > MAX_PHOTOS:
