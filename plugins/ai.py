@@ -315,10 +315,15 @@ async def _request_interactions(
     session, headers, prompt, client, msg, target_message, enable_commands
 ):
     tools = _interaction_tools(enable_commands)
+    history = [{
+        "type": "user_input",
+        "content": [{"type": "text", "text": prompt}],
+    }]
     payload = {
         "model": Config.GEMINI_MODEL,
         "system_instruction": SYSTEM_PROMPT,
-        "input": prompt,
+        "input": history,
+        "store": False,
         "tools": tools,
     }
     data = await _post_interaction(session, headers, payload)
@@ -346,22 +351,22 @@ async def _request_interactions(
         else:
             result = {"ok": False, "error": "Unsupported or unauthorized tool call."}
 
-        interaction_id = data.get("id")
-        if not interaction_id:
-            raise RuntimeError("Gemini requested a tool but did not return an interaction ID.")
-
+        # Stateless mode: preserve the returned model steps exactly, then append the tool result.
+        history.extend(data.get("steps") or [])
+        history.append({
+            "type": "function_result",
+            "name": call_name,
+            "call_id": call_id,
+            "result": [{
+                "type": "text",
+                "text": json.dumps(result, ensure_ascii=False),
+            }],
+        })
         followup = {
             "model": Config.GEMINI_MODEL,
-            "previous_interaction_id": interaction_id,
-            "input": [{
-                "type": "function_result",
-                "name": call_name,
-                "call_id": call_id,
-                "result": [{
-                    "type": "text",
-                    "text": json.dumps(result, ensure_ascii=False),
-                }],
-            }],
+            "system_instruction": SYSTEM_PROMPT,
+            "input": history,
+            "store": False,
             "tools": tools,
         }
         data = await _post_interaction(session, headers, followup)
