@@ -326,7 +326,10 @@ async def cmd_social_download(client, msg: Message):
                         marker in photo_error_text
                         for marker in ("401", "unauthorized", "rejected", "login page", "challenge")
                     )
-                    if not auto_instagram_post or requires_instagram_auth:
+                    if (
+                        not auto_instagram_post or requires_instagram_auth
+                        or "partial image" in photo_error_text
+                    ):
                         raise
                     await safe_edit(
                         status,
