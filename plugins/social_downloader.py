@@ -240,7 +240,7 @@ async def cmd_social_download(client, msg: Message):
     if len(args) < 2:
         await msg.edit(
             f"**Social media downloader**\n\n"
-            f"Usage: `{P}dl <url>` — video\n"
+            f"Usage: `{P}dl <url>` — video; Instagram /p/ auto-detects photos\n"
             f"`{P}dl <url> audio` — MP3 audio\n"
             f"`{P}dl <Instagram/TikTok url> photo` — photo(s)\n\n"
             "Supported: YouTube, Instagram and TikTok."
