@@ -217,11 +217,15 @@ async def cmd_social_download(client, msg: Message):
                 )
                 for offset in range(0, len(outputs), 10):
                     batch = outputs[offset:offset + 10]
-                    media = [
-                        InputMediaPhoto(str(item), caption=f"📸 Instagram photo(s) · {len(outputs)} item(s)" if offset == 0 and i == 0 else None)
-                        for i, item in enumerate(batch)
-                    ]
-                    await client.send_media_group(msg.chat.id, media)
+                    caption = f"📸 Instagram photo(s) · {len(outputs)} item(s)" if offset == 0 else None
+                    if len(batch) == 1:
+                        await client.send_photo(msg.chat.id, str(batch[0]), caption=caption)
+                    else:
+                        media = [
+                            InputMediaPhoto(str(item), caption=caption if i == 0 else None)
+                            for i, item in enumerate(batch)
+                        ]
+                        await client.send_media_group(msg.chat.id, media)
                 await safe_edit(
                     status,
                     f"✅ **Instagram photo download completed**\n"
