@@ -10,8 +10,8 @@ from config import Config
 
 P = Config.CMD_PREFIX
 API_URL = (
-    f"https://api.cloudflare.com/client/v4/accounts/"
-    f"{Config.CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions"
+    "https://generativelanguage.googleapis.com/v1beta/models/"
+    f"{Config.GEMINI_MODEL}:generateContent"
 )
 SYSTEM_PROMPT = (
     "You are JustaBot AI, a helpful and accurate assistant. "
@@ -67,11 +67,10 @@ async def cmd_ai(client, msg: Message):
         )
         return
 
-    if not Config.CLOUDFLARE_ACCOUNT_ID or not Config.CLOUDFLARE_API_TOKEN:
+    if not Config.GEMINI_API_KEY:
         await msg.edit(
             "⚙️ <b>AI is not configured yet.</b>\n"
-            "Set <code>CLOUDFLARE_ACCOUNT_ID</code> and "
-            "<code>CLOUDFLARE_API_TOKEN</code> in the hosting environment."
+            "Set <code>GEMINI_API_KEY</code> in the hosting environment."
         )
         return
 
@@ -79,18 +78,19 @@ async def cmd_ai(client, msg: Message):
     typing_task = asyncio.create_task(_typing_loop(client, msg.chat.id))
     timeout = aiohttp.ClientTimeout(total=75, connect=15)
     headers = {
-        "Authorization": f"Bearer {Config.CLOUDFLARE_API_TOKEN}",
+        "x-goog-api-key": Config.GEMINI_API_KEY,
         "Content-Type": "application/json",
     }
     payload = {
-        "model": Config.CLOUDFLARE_AI_MODEL,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
+        "systemInstruction": {
+            "parts": [{"text": SYSTEM_PROMPT}]
+        },
+        "contents": [
+            {"role": "user", "parts": [{"text": prompt}]}
         ],
-        "max_tokens": 900,
-        "temperature": 0.6,
-        "stream": False,
+        "generationConfig": {
+            "maxOutputTokens": 900
+        },
     }
 
     try:
@@ -101,45 +101,55 @@ async def cmd_ai(client, msg: Message):
                 except Exception:
                     data = {}
 
-                if response.status == 401 or response.status == 403:
+                if response.status in (401, 403):
+                    error = data.get("error", {}).get("message", "")
                     await msg.edit(
-                        "❌ Cloudflare rejected the credentials. Check the Account ID "
-                        "and make sure the API token has Workers AI permissions."
+                        "❌ Google rejected the API key or access to this model. "
+                        f"{error[:350]}"
                     )
                     return
                 if response.status == 429:
+                    error = data.get("error", {}).get("message", "")
                     await msg.edit(
-                        "⏳ Cloudflare AI rate limit or daily free allowance reached. "
-                        "Please try again later."
+                        "⏳ Gemini rate limit or quota reached. Try again later. "
+                        f"{error[:300]}"
                     )
                     return
                 if response.status >= 400:
-                    errors = data.get("errors") or []
-                    detail = errors[0].get("message", "") if errors else ""
+                    error = data.get("error", {}).get("message", "")
                     await msg.edit(
-                        "❌ Cloudflare AI request failed "
-                        f"(<code>HTTP {response.status}</code>). "
-                        f"{detail[:500]}"
+                        f"❌ Gemini API request failed "
+                        f"(<code>HTTP {response.status}</code>). {error[:500]}"
                     )
                     return
 
-        choices = data.get("choices") or []
-        answer = ""
-        if choices:
-            answer = (choices[0].get("message") or {}).get("content") or ""
-        if isinstance(answer, list):
-            answer = "".join(
-                item.get("text", "") if isinstance(item, dict) else str(item)
-                for item in answer
-            )
-        answer = str(answer).strip()
+        candidates = data.get("candidates") or []
+        parts_out = (
+            (candidates[0].get("content") or {}).get("parts") or []
+        ) if candidates else []
+        answer = "".join(
+            part.get("text", "")
+            for part in parts_out
+            if isinstance(part, dict)
+        ).strip()
 
         if not answer:
-            await msg.edit("❌ The AI service returned an empty response. Try again.")
+            feedback = (
+                candidates[0].get("finishReason", "")
+                if candidates else ""
+            )
+            await msg.edit(
+                "❌ Gemini returned no text. "
+                f"Finish reason: <code>{str(feedback)[:100] or 'unknown'}</code>"
+            )
             return
 
         chunks = _split_text(answer)
-        await msg.edit(chunks[0], parse_mode=None, disable_web_page_preview=True)
+        await msg.edit(
+            chunks[0],
+            parse_mode=None,
+            disable_web_page_preview=True,
+        )
         for chunk in chunks[1:]:
             await client.send_message(
                 msg.chat.id,
@@ -150,9 +160,9 @@ async def cmd_ai(client, msg: Message):
             )
 
     except asyncio.TimeoutError:
-        await msg.edit("⌛ AI request timed out. Please try again.")
+        await msg.edit("⌛ Gemini request timed out. Please try again.")
     except aiohttp.ClientError:
-        await msg.edit("❌ Could not connect to Cloudflare AI. Check the hosting network.")
+        await msg.edit("❌ Could not connect to Google Gemini. Check the hosting network.")
     except Exception as exc:
         print(f"[AI] Unexpected error: {type(exc).__name__}: {exc}", flush=True)
         try:
