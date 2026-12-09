@@ -304,9 +304,9 @@ async def cmd_social_download(client, msg: Message):
                     current_size = sum(p.stat().st_size for p in current_photos)
                     await safe_edit(
                         status,
-                        f"**Downloading social-media photos**\\n"
-                        f"📸 Images: {len(current_photos)}/{MAX_PHOTOS} detected\\n"
-                        f"📦 Downloaded: {fmt_bytes(current_size)}\\n"
+                        f"**Downloading social-media photos**\n"
+                        f"📸 Images: {len(current_photos)}/{MAX_PHOTOS} detected\n"
+                        f"📦 Downloaded: {fmt_bytes(current_size)}\n"
                         f"⏱️ Elapsed: {fmt_eta(time.monotonic() - started)}"
                     )
                 result = await task
