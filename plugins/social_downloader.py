@@ -50,15 +50,21 @@ def _validate_url(raw_url: str) -> str:
 
 def _download_photos_sync(url: str, work_dir: Path, platform: str):
     """Download still images/slideshows with gallery-dl."""
-    options = (
-        ["--option", "extractor.instagram.videos=false"]
-        if platform == "instagram"
-        else [
+    if platform == "instagram":
+        # Instagram increasingly rejects anonymous requests to its REST media-info
+        # endpoint with 401. gallery-dl's GraphQL API mode is the documented
+        # alternative for public posts (some returned media may be lower resolution).
+        options = [
+            "--option", "extractor.instagram.api=graphql",
+            "--option", "extractor.instagram.videos=false",
+        ]
+    else:
+        options = [
             "--option", "extractor.tiktok.photos=true",
             "--option", "extractor.tiktok.videos=false",
             "--option", "extractor.tiktok.audio=false",
         ]
-    )
+
     command = [
         sys.executable, "-m", "gallery_dl",
         "--config-ignore", "--no-colors",
@@ -73,6 +79,12 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
     )
     if result.returncode != 0 and not files:
         details = (result.stderr or result.stdout or "gallery-dl returned no details").strip()
+        if platform == "instagram" and ("401" in details or "unauthorized" in details.lower()):
+            raise RuntimeError(
+                "Instagram rejected the public GraphQL request (401). "
+                "This can happen when Instagram rate-limits or blocks the hosting server's IP. "
+                "The bot currently has no Instagram login cookies, so this post cannot be fetched anonymously."
+            )
         raise RuntimeError(details[-700:])
     if not files:
         details = (result.stderr or result.stdout or "").strip()
@@ -87,6 +99,7 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
     if total_size > MAX_MEDIA_BYTES:
         raise RuntimeError(f"Photo set is {fmt_bytes(total_size)}; the limit is {fmt_bytes(MAX_MEDIA_BYTES)}.")
     return [str(p) for p in files]
+
 
 def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
     def hook(data):
@@ -239,8 +252,8 @@ async def cmd_social_download(client, msg: Message):
                     await asyncio.sleep(2)
                     await safe_edit(
                         status,
-                        f"**Downloading social-media photos**\\n"
-                        f"📸 Downloading up to {MAX_PHOTOS} images…\\n"
+                        f"**Downloading social-media photos**\n"
+                        f"📸 Downloading up to {MAX_PHOTOS} images…\n"
                         f"⏱️ Elapsed: {fmt_eta(time.monotonic() - started)}"
                     )
                 result = await task
