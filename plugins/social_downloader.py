@@ -109,10 +109,13 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
         (p for p in work_dir.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS),
         key=lambda p: p.name,
     )
-    if result.returncode != 0 and not files:
+    if result.returncode != 0:
         details = (result.stderr or result.stdout or "gallery-dl returned no details").strip()
         lowered = details.lower()
-        if platform == "instagram" and ("401" in lowered or "unauthorized" in lowered or "login required" in lowered):
+        if platform == "instagram" and (
+            "401" in lowered or "unauthorized" in lowered or "login required" in lowered
+            or "login page" in lowered or "challenge" in lowered
+        ):
             if cookie_path:
                 raise RuntimeError(
                     "Instagram rejected the configured session (401). The cookies may be expired, "
@@ -120,9 +123,14 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
                     "and update INSTAGRAM_COOKIES in Bothosting."
                 )
             raise RuntimeError(
-                "Instagram rejected the anonymous photo request (401). Configure a valid Netscape "
+                "Instagram rejected the anonymous photo request or requires a login/checkpoint. Configure a valid Netscape "
                 "cookies.txt in the Bothosting environment variable INSTAGRAM_COOKIES, then restart "
                 "the bot. Do not put Instagram cookies in GitHub or share them in chat."
+            )
+        if files:
+            raise RuntimeError(
+                f"gallery-dl stopped after downloading {len(files)} partial image(s); "
+                "the incomplete set was not uploaded. " + details[-500:]
             )
         raise RuntimeError(details[-700:])
     if not files:
