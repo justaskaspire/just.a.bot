@@ -15,7 +15,7 @@ from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
 )
 from utils.helpers import get_media_info
-from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar
+from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -176,7 +176,7 @@ async def cmd_extract_audio(client, msg: Message):
 
         set_phase(user_id, "extracting")
         started = time.monotonic()
-        await status.edit(_status(0, 0, 0, target, fmt))
+        await safe_edit(status, _status(0, 0, 0, target, fmt))
         process = await asyncio.create_subprocess_exec(
             *_audio_command(ffmpeg, actual_input, output_path, fmt),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
@@ -200,7 +200,7 @@ async def cmd_extract_audio(client, msg: Message):
                         elapsed_us = 0
                     pct = min(99.9, max(0.0, elapsed_us / max(info["duration"] * 1_000_000, 1) * 100))
                     current = output_path.stat().st_size if output_path.exists() else 0
-                    await status.edit(_status(pct, now - started, current, target, fmt))
+                    await safe_edit(status, _status(pct, now - started, current, target, fmt))
 
         return_code = await process.wait()
         if return_code != 0:
@@ -210,7 +210,7 @@ async def cmd_extract_audio(client, msg: Message):
 
         actual_output = output_path.stat().st_size
         set_phase(user_id, "uploading")
-        await status.edit(
+        await safe_edit(status, 
             f"⬆️ Uploading {fmt.upper()} audio...\n"
             f"Output: {fmt_bytes(actual_output)}"
         )
@@ -232,12 +232,12 @@ async def cmd_extract_audio(client, msg: Message):
         if process and process.returncode is None:
             process.terminate()
             await process.wait()
-        await status.edit("🛑 Audio extraction cancelled.")
+        await safe_edit(status, "🛑 Audio extraction cancelled.")
         await asyncio.sleep(3)
         await status.delete()
     except Exception as e:
         try:
-            await status.edit(f"❌ Audio extraction failed: `{str(e)[:250]}`")
+            await safe_edit(status, f"❌ Audio extraction failed: `{str(e)[:250]}`")
         except Exception:
             pass
     finally:
