@@ -11,6 +11,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.job_queue import queue_job
 from config import Config
 from utils.cancel_state import (
     OperationCancelled,
@@ -63,6 +64,7 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
 
 
 @app.on_message(filters.me & filters.command("split", prefixes=P))
+@queue_job("Split")
 async def cmd_split(client, msg: Message):
     dest = msg.chat.id
     args = (msg.text or "").split()
