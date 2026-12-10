@@ -11,6 +11,7 @@ from pyrogram import filters
 from pyrogram.types import InputMediaPhoto, Message
 
 from bot import app
+from utils.job_queue import queue_job
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, get_phase, is_cancelled, set_phase, start_phase,
@@ -79,6 +80,7 @@ def _frame_times(duration: float, count: int):
 
 
 @app.on_message(filters.me & filters.command("screenshot", prefixes=P))
+@queue_job("Screenshot")
 async def cmd_screenshot(client, msg: Message):
     dest = msg.chat.id
     args = (msg.text or "").split()
