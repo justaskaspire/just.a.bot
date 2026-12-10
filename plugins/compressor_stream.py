@@ -23,7 +23,9 @@ TEMP.mkdir(exist_ok=True)
 DISK_RESERVE = 64 * 1024 * 1024
 # Stop the job before container-wide memory reaches the OOM boundary.
 # This is a soft safety guard, not an OS-enforced per-process memory cap.
-MEMORY_STOP_RATIO = 0.80
+MEMORY_WARN_RATIO = 0.70
+MEMORY_CRITICAL_RATIO = 0.85
+MEMORY_POLL_INTERVAL = 0.5
 
 
 def _container_memory():
@@ -64,7 +66,7 @@ def _duration_from_message(source, media_type):
     return None
 
 
-def _status(progress, elapsed, output_size, duration):
+def _status(progress, elapsed, output_size, duration, memory_warning=False):
     if duration:
         eta = elapsed * (100 - progress) / progress if progress > 0 else 0
         progress_line = f"{make_bar(progress)} **{progress:.1f}%**"
@@ -82,7 +84,8 @@ def _status(progress, elapsed, output_size, duration):
         "🎞 FPS: 23\n"
         "🎚 Quality: CRF 26\n"
         "🔊 Audio: AAC 60 kbps\n\n"
-        f"Send `{P}cancel` to stop."
+        + ("\n\n⚠️ **High RAM usage detected.** The low-resource FFmpeg profile is active; monitoring continues." if memory_warning else "")
+        + f"\n\nSend `{P}cancel` to stop."
     )
 
 
@@ -154,10 +157,11 @@ async def cmd_compress_stream(client, msg: Message):
         )
         args = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-            "-filter_threads", "1", "-threads", "1",
+            "-filter_threads", "1", "-filter_complex_threads", "1", "-threads", "1",
             "-i", "pipe:0",
             "-map", "0:v:0", "-vf", video_filter,
-            "-c:v", "libx264", "-threads", "1", "-preset", "veryfast",
+            "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast",
+            "-tune", "zerolatency", "-bf", "0", "-refs", "1",
             "-crf", "26", "-pix_fmt", "yuv420p",
             "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
             "-f", "mp4", "-movflags", "+faststart",
@@ -199,22 +203,38 @@ async def cmd_compress_stream(client, msg: Message):
         last_edit = 0.0
         last_progress = 0.0
         last_memory_check = 0.0
+        memory_warning = False
 
         while True:
             if is_cancelled(user_id):
                 raise OperationCancelled()
             now_check = time.monotonic()
-            if now_check - last_memory_check >= 1.0:
+            if now_check - last_memory_check >= MEMORY_POLL_INTERVAL:
                 last_memory_check = now_check
                 memory = _container_memory()
                 if memory:
                     ram_used, ram_limit = memory
-                    if ram_used >= int(ram_limit * MEMORY_STOP_RATIO):
+                    warning_at = int(ram_limit * MEMORY_WARN_RATIO)
+                    critical_at = int(ram_limit * MEMORY_CRITICAL_RATIO)
+                    if ram_used >= critical_at:
                         raise RuntimeError(
-                            "Stopped early to protect the bot from an out-of-memory crash: "
+                            "Stopped at the critical RAM safety threshold: "
                             f"container RAM reached {fmt_bytes(ram_used)} of "
-                            f"{fmt_bytes(ram_limit)} (80% safety threshold). "
-                            "The incomplete output will be deleted."
+                            f"{fmt_bytes(ram_limit)} (85%). "
+                            "FFmpeg was terminated and the incomplete output will be deleted."
+                        )
+                    if ram_used >= warning_at and not memory_warning:
+                        memory_warning = True
+                        print(
+                            f"[CPSS] RAM warning: {ram_used}/{ram_limit} bytes; "
+                            "continuing with the low-resource FFmpeg profile.",
+                            flush=True,
+                        )
+                        await safe_edit(
+                            status,
+                            _status(last_progress, time.monotonic() - started, 
+                                    output_path.stat().st_size if output_path.exists() else 0,
+                                    duration, memory_warning=True),
                         )
 
             free_now = psutil.disk_usage(str(TEMP)).free
@@ -225,7 +245,7 @@ async def cmd_compress_stream(client, msg: Message):
                 )
 
             try:
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=1)
+                line = await asyncio.wait_for(process.stdout.readline(), timeout=MEMORY_POLL_INTERVAL)
             except asyncio.TimeoutError:
                 if feeder.done() and feeder.exception():
                     raise feeder.exception()
@@ -247,7 +267,7 @@ async def cmd_compress_stream(client, msg: Message):
                     output_size = output_path.stat().st_size if output_path.exists() else 0
                     await safe_edit(
                         status,
-                        _status(last_progress, now - started, output_size, duration),
+                        _status(last_progress, now - started, output_size, duration, memory_warning),
                     )
 
         await feeder
