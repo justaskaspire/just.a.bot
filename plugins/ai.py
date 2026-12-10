@@ -415,7 +415,7 @@ async def cmd_ai(client, msg: Message):
     # Lightweight multi-provider path for ordinary text conversations.
     # Gemini's existing tools flow remains available for explicit command actions,
     # web research and URL inspection; media analysis remains on the existing path.
-    if not media_info:
+    if not media_info and prompt:
         normalized = prompt.strip().lower()
         if normalized in {"reset", "clear", "clear history"}:
             ai_reset_history(msg.chat.id)
