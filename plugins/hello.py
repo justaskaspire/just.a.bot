@@ -58,7 +58,8 @@ HELP_TEXT = """
 🟣 <code>{p}tts</code> — Convert text into speech.
 
 ⚪ <code>{p}ping</code> — Check Telegram latency.
-⚪ <code>{p}status</code> — Display bot and system status.
+⚪ <code>{p}status</code> — Display a one-time bot and system status report.
+⚪ <code>{p}live</code> — Continuously refresh system status every 5 seconds. Use <code>{p}stoplive</code> to stop.
 ⚪ <code>{p}id</code> — Retrieve Telegram user, chat and message IDs.
 ⚪ <code>{p}del</code> — Delete replied-to messages or message ranges.
 ⚪ <code>{p}cancel</code> — Cancel only the running job and pause the remaining queue.
