@@ -40,7 +40,7 @@ HELP_TEXT = """
 🟠 <code>{p}compress</code> — Compress videos with live progress, elapsed time and output-size tracking.
 🟠 <code>{p}queue</code> / <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
 🟠 <code>{p}pausequeue</code> — Finish the current job, then pause the queue.
-🟠 <code>{p}resumequeue</code> — Resume queued jobs.
+🟠 <code>{p}startjobs</code> — Start or resume paused queued jobs. (Alias: <code>{p}resumequeue</code>)
 🟠 <code>{p}clearqueue</code> — Remove all waiting jobs (does not stop the running job).
 🟠 <code>{p}canceljob ID</code> — Cancel one waiting job, e.g. <code>{p}canceljob 2</code>.
 🟠 <code>{p}cut</code> — Extract a video section using start and end times.
