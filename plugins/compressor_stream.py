@@ -15,7 +15,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info
 from utils.job_queue import queue_job
-from utils.progress import fmt_bytes, fmt_eta, make_bar, safe_edit
+from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -150,8 +150,15 @@ async def cmd_compress_stream(client, msg: Message):
                         raise OperationCancelled()
                     if not chunk:
                         continue
-                    process.stdin.write(chunk)
-                    await process.stdin.drain()
+                    try:
+                        process.stdin.write(chunk)
+                        await process.stdin.drain()
+                    except (BrokenPipeError, ConnectionResetError) as exc:
+                        raise RuntimeError(
+                            "FFmpeg stopped accepting the input stream. "
+                            "This video may not be compatible with non-seekable streaming; "
+                            "try the regular .compress command."
+                        ) from exc
             finally:
                 if process.stdin and not process.stdin.is_closing():
                     process.stdin.close()
@@ -232,6 +239,8 @@ async def cmd_compress_stream(client, msg: Message):
                 "Settings: 640×360 · 23 FPS · H.264 CRF 26 · AAC 60 kbps"
             ),
             supports_streaming=True,
+            progress=progress_cb,
+            progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id),
         )
         await status.delete()
 
