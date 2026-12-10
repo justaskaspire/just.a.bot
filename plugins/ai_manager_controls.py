@@ -2,6 +2,7 @@
 import re
 
 from pyrogram import StopPropagation, filters
+from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
 from bot import app
@@ -40,5 +41,5 @@ async def ai_manager_controls(_, msg: Message):
             except ValueError as exc:
                 await msg.edit(f"❌ {str(exc)}")
     else:
-        await msg.edit(status_text(msg.chat.id), parse_mode="html")
+        await msg.edit(status_text(msg.chat.id), parse_mode=ParseMode.HTML)
     raise StopPropagation
