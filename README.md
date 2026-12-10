@@ -53,3 +53,23 @@ Treat these cookies like a password: do not commit them to GitHub, put them in s
 ## Attribution
 
 See `ATTRIBUTION.md` for the upstream project and permission note.
+
+
+### AI provider manager
+
+The text-only `.ai` command uses a lightweight asynchronous provider manager. It tries configured providers in `AI_PROVIDER_ORDER` and automatically falls back on quota, timeout, connection and server errors. Missing API keys are skipped. Provider health/cooldowns and usage counters are held in RAM.
+
+Supported adapters:
+- Groq (OpenAI-compatible chat completions)
+- Google Gemini (native generateContent)
+- Cloudflare Workers AI (OpenAI-compatible endpoint)
+- SambaNova (OpenAI-compatible endpoint)
+- OpenRouter (OpenAI-compatible endpoint)
+
+Set only the API keys you have in the hosting environment. For Cloudflare, both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are required. Models and provider order are configurable in `.env`; see `.env.example`.
+
+Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters.
+
+The existing Gemini media-analysis path and Gemini web-search, URL-context and JustaBot command-tool flow are retained. Those advanced tools still require `GEMINI_API_KEY`. Media requests are not yet routed through provider fallback.
+
+No provider API key is committed to the repository. Free-tier quotas and production permissions are controlled by each provider and can change; configure only providers whose current terms allow your intended use.
