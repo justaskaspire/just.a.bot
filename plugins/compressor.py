@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.job_queue import queue_job
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
@@ -60,6 +61,7 @@ def _compression_status(progress, elapsed, output_size):
 
 
 @app.on_message(filters.me & filters.command("compress", prefixes=P))
+@queue_job("Compress")
 async def cmd_compress(client, msg: Message):
     source = msg.reply_to_message
     dest = msg.chat.id
