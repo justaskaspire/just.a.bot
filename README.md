@@ -70,6 +70,6 @@ Set only the API keys you have in the hosting environment. For Cloudflare, both 
 
 Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters. Use `.ai providers` for the provider list, `.ai use groq` or `.ai use gemini` to pin this chat to one provider, and `.ai use auto` to restore automatic fallback. Manual mode does not fall back to another provider.
 
-The existing Gemini media-analysis path and Gemini web-search, URL-context and JustaBot command-tool flow are retained. Those advanced tools still require `GEMINI_API_KEY`. Media requests are not yet routed through provider fallback.
+The existing Gemini media-analysis path and Gemini web-search and URL-context tools are retained. Those advanced tools still require `GEMINI_API_KEY`. Media requests are not yet routed through provider fallback. The `.ai` system prompt loads the repository-maintained `AI_COMMAND_KNOWLEDGE.md` reference so every configured provider can explain the implemented commands, their syntax, requirements, limitations and examples. `.ai` is documentation and troubleshooting only: command execution/tool dispatch is disabled.
 
 No provider API key is committed to the repository. Free-tier quotas and production permissions are controlled by each provider and can change; configure only providers whose current terms allow your intended use.
