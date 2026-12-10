@@ -22,6 +22,7 @@ from pyrogram.types import InputMediaPhoto, Message
 from yt_dlp import YoutubeDL
 
 from bot import app
+from utils.job_queue import queue_job
 from config import Config
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 
@@ -235,6 +236,7 @@ def _progress_text(state: dict, started: float, mode: str) -> str:
 
 
 @app.on_message(filters.me & filters.command("dl", prefixes=P))
+@queue_job("Social download")
 async def cmd_social_download(client, msg: Message):
     args = (msg.text or "").split()
     if len(args) < 2:
