@@ -396,7 +396,8 @@ def _grounding_sources(candidate):
 
 @app.on_message(filters.me & filters.command("ai", prefixes=P))
 async def cmd_ai(client, msg: Message):
-    command_text = _message_prompt(msg)    parts = command_text.split(maxsplit=1)
+    command_text = _message_prompt(msg)
+    parts = command_text.split(maxsplit=1)
     prompt = parts[1].strip() if len(parts) > 1 else ""
 
     media_message = msg if _media_details(msg) else None
@@ -595,4 +596,5 @@ async def cmd_ai(client, msg: Message):
         typing_task.cancel()
         try:
             await typing_task
-        except asyncio.CancelledError:            pass
+        except asyncio.CancelledError:
+            pass
