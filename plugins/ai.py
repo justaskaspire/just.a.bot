@@ -427,7 +427,7 @@ async def cmd_ai(client, msg: Message):
 
         wants_gemini_tools = bool(Config.GEMINI_API_KEY) and (
             _wants_command_action(user_instruction)
-            or bool(re.search(r"\\b(search|research|latest|current|today|news|browse|look up)\\b|https?://", user_instruction or "", re.I))
+            or bool(re.search(r"\b(search|research|latest|current|today|news|browse|look up)\b|https?://", user_instruction or "", re.I))
         )
         if not wants_gemini_tools:
             await msg.edit("🤖 Thinking...")
@@ -437,11 +437,11 @@ async def cmd_ai(client, msg: Message):
                 answer = result["text"]
                 chunks = _split_text(answer)
                 await msg.edit(
-                    chunks[0] + f"\\n\\n<i>via {result['provider']} · {result['model']}</i>",
+                    chunks[0] + f"\n\nvia {result['provider']} · {result['model']}",
                     parse_mode=None,
                     disable_web_page_preview=True,
                 )
-                for chunk in chunks[1:]
+                for chunk in chunks[1:]:
                     await client.send_message(
                         msg.chat.id, chunk, reply_to_message_id=msg.id,
                         parse_mode=None, disable_web_page_preview=True,
