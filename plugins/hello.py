@@ -51,7 +51,7 @@ HELP_TEXT = """
 
 🟢 <code>{p}clear_storage</code> — Delete temporary files to free up storage.
 
-🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback; Gemini retains media, web search, URL inspection and command tools. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
+🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
 🟣 <code>{p}tts</code> — Convert text into speech.
 
