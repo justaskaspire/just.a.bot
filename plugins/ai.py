@@ -14,6 +14,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from ai.manager import generate as ai_generate, reset_history as ai_reset_history, status_text as ai_status_text
 
 P = Config.CMD_PREFIX
 API_URL = (
@@ -410,6 +411,51 @@ async def cmd_ai(client, msg: Message):
 
     media_info = _media_details(media_message) if media_message else None
     target_message = replied or (msg if media_info else None)
+
+    # Lightweight multi-provider path for ordinary text conversations.
+    # Gemini's existing tools flow remains available for explicit command actions,
+    # web research and URL inspection; media analysis remains on the existing path.
+    if not media_info:
+        normalized = prompt.strip().lower()
+        if normalized in {"reset", "clear", "clear history"}:
+            ai_reset_history(msg.chat.id)
+            await msg.edit("🧠 <b>AI conversation memory cleared.</b>")
+            return
+        if normalized in {"status", "providers"}:
+            await msg.edit(ai_status_text(), parse_mode="html")
+            return
+
+        wants_gemini_tools = bool(Config.GEMINI_API_KEY) and (
+            _wants_command_action(user_instruction)
+            or bool(re.search(r"\\b(search|research|latest|current|today|news|browse|look up)\\b|https?://", user_instruction or "", re.I))
+        )
+        if not wants_gemini_tools:
+            await msg.edit("🤖 Thinking...")
+            typing_task = asyncio.create_task(_typing_loop(client, msg.chat.id))
+            try:
+                result = await ai_generate(msg.chat.id, prompt)
+                answer = result["text"]
+                chunks = _split_text(answer)
+                await msg.edit(
+                    chunks[0] + f"\\n\\n<i>via {result['provider']} · {result['model']}</i>",
+                    parse_mode="html",
+                    disable_web_page_preview=True,
+                )
+                for chunk in chunks[1:]:
+                    await client.send_message(
+                        msg.chat.id, chunk, reply_to_message_id=msg.id,
+                        parse_mode=None, disable_web_page_preview=True,
+                    )
+            except Exception as exc:
+                print(f"[AI Manager] {type(exc).__name__}: {exc}", flush=True)
+                await msg.edit(f"❌ {str(exc)[:900]}", parse_mode=None)
+            finally:
+                typing_task.cancel()
+                try:
+                    await typing_task
+                except asyncio.CancelledError:
+                    pass
+            return
 
     if not prompt and not media_info:
         await msg.edit(
