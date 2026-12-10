@@ -10,6 +10,7 @@ from plugins.downloader import *
 from plugins.Forward import *
 from plugins.tools import *
 from plugins.compressor import *
+from plugins.compressor_stream import *
 from plugins.audio_extractor import *
 from plugins.splitter import *
 from plugins.screenshot import *
@@ -38,7 +39,8 @@ HELP_TEXT = """
 🟣 <code>{p}size</code> — Display the file size in MB.
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
-🟠 <code>{p}compress</code> — Compress videos with live progress, elapsed time and output-size tracking.
+🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress.
+🟠 <code>{p}cpss</code> — Experimental streaming compression; avoids saving the original locally. Some MP4 files may not be stream-compatible.
 🟠 <code>{p}queue</code> / <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
 🟠 <code>{p}pausequeue</code> — Finish the current job, then pause the queue.
 🟠 <code>{p}startjobs</code> — Start or resume paused queued jobs. (Alias: <code>{p}resumequeue</code>)
