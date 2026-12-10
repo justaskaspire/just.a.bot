@@ -1,4 +1,4 @@
-"""Two-pass video compression with live size and time estimates."""
+"""Single-pass CRF video compression with live progress estimates."""
 import asyncio
 import os
 import shutil
@@ -43,22 +43,18 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
     return duration
 
 
-def _compression_status(progress, elapsed, output_size, target_size, encode_pass):
-    remaining = max(0, target_size - output_size)
+def _compression_status(progress, elapsed, output_size):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
-    output_text = fmt_bytes(output_size)
-    target_text = f"~{fmt_bytes(target_size)}"
-    phase = f"Pass {encode_pass}/2"
     return (
-        f"⚙️ **Compressing video — {phase}**\n"
-        f"{make_bar(progress)} **{progress:.1f}%**\n\n"
-        f"📦 Output: {output_text} / {target_text}\n"
-        f"⏳ Remaining size: ~{fmt_bytes(remaining)}\n\n"
-        f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
-        f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
-        "🎬 Resolution: 640×360\n"
-        "🎞 FPS: 23\n"
-        "🔊 Audio: AAC 60 kbps\n\n"
+        "⚙️ **Compressing video — single pass**\\n"
+        f"{make_bar(progress)} **{progress:.1f}%**\\n\\n"
+        f"📦 Output so far: {fmt_bytes(output_size)}\\n\\n"
+        f"⏱️ Elapsed: {fmt_eta(elapsed)}\\n"
+        f"⏳ Estimated time left: ~{fmt_eta(eta)}\\n\\n"
+        "🎬 Resolution: 640×360\\n"
+        "🎞 FPS: 23\\n"
+        "🎚 Quality: CRF 26\\n"
+        "🔊 Audio: AAC 60 kbps\\n\\n"
         "Send `.cancel` to stop."
     )
 
@@ -132,61 +128,49 @@ async def cmd_compress(client, msg: Message):
             raise RuntimeError("Downloaded video is empty.")
         duration = await _probe_duration(ffprobe, actual_input)
 
-        # Approximate target includes the configured video/audio bitrates and container overhead.
-        target_size = int((225_000 + 60_000) * duration / 8 * 1.04)
         set_phase(user_id, "compressing")
         encode_started = time.monotonic()
-        await safe_edit(status, _compression_status(0, 0, 0, target_size, 1))
+        await safe_edit(status, _compression_status(0, 0, 0))
 
-        pass_log = work_dir / "ffmpeg2pass"
         video_filter = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23"
+        args = [
+            ffmpeg, "-y", "-i", str(actual_input),
+            "-map", "0:v:0", "-vf", video_filter,
+            "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "26", "-pix_fmt", "yuv420p",
+            "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
+            "-f", "mp4", "-movflags", "+faststart",
+            "-progress", "pipe:1", "-nostats", str(output_path),
+        ]
 
-        for encode_pass in (1, 2):
-            args = [
-                ffmpeg, "-y", "-i", str(actual_input),
-                "-map", "0:v:0", "-vf", video_filter,
-                "-c:v", "libx264", "-preset", "veryfast",
-                "-b:v", "225k", "-pix_fmt", "yuv420p",
-                "-pass", str(encode_pass), "-passlogfile", str(pass_log),
-                "-progress", "pipe:1", "-nostats",
-            ]
-            if encode_pass == 1:
-                args += ["-an", "-f", "null", os.devnull]
-            else:
-                args += [
-                    "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
-                    "-f", "mp4", "-movflags", "+faststart", str(output_path),
-                ]
+        process = await asyncio.create_subprocess_exec(
+            *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )
+        last_edit = 0.0
+        while True:
+            line = await process.stdout.readline()
+            if not line:
+                break
+            if is_cancelled(user_id):
+                process.terminate()
+                await process.wait()
+                raise OperationCancelled()
+            if line.startswith(b"out_time_ms="):
+                now = time.monotonic()
+                if now - last_edit >= 3:
+                    last_edit = now
+                    try:
+                        elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
+                    except (ValueError, IndexError):
+                        elapsed_us = 0
+                    progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
+                    output_size = output_path.stat().st_size if output_path.exists() else 0
+                    elapsed = time.monotonic() - encode_started
+                    await safe_edit(status, _compression_status(progress, elapsed, output_size))
 
-            process = await asyncio.create_subprocess_exec(
-                *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            )
-            last_edit = 0.0
-            while True:
-                line = await process.stdout.readline()
-                if not line:
-                    break
-                if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
-                    raise OperationCancelled()
-                if line.startswith(b"out_time_ms="):
-                    now = time.monotonic()
-                    if now - last_edit >= 3:
-                        last_edit = now
-                        try:
-                            elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
-                        except (ValueError, IndexError):
-                            elapsed_us = 0
-                        pass_pct = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
-                        overall = (encode_pass - 1) * 50 + pass_pct * 0.5
-                        output_size = output_path.stat().st_size if output_path.exists() else 0
-                        elapsed = time.monotonic() - encode_started
-                        await safe_edit(status, _compression_status(overall, elapsed, output_size, target_size, encode_pass))
-
-            return_code = await process.wait()
-            if return_code != 0:
-                raise RuntimeError(f"FFmpeg encoding pass {encode_pass} failed.")
+        return_code = await process.wait()
+        if return_code != 0:
+            raise RuntimeError("FFmpeg single-pass encoding failed.")
 
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg did not create a valid compressed video.")
