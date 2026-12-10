@@ -58,7 +58,7 @@ HELP_TEXT = """
 ⚪ <code>{p}status</code> — Display bot and system status.
 ⚪ <code>{p}id</code> — Retrieve Telegram user, chat and message IDs.
 ⚪ <code>{p}del</code> — Delete replied-to messages or message ranges.
-⚪ <code>{p}cancel</code> — Cancel an active operation.
+⚪ <code>{p}cancel</code> — Cancel only the running job and pause the remaining queue.
 """.strip()
 
 
