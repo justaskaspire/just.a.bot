@@ -250,10 +250,11 @@ async def generate(chat_id, prompt):
                     cooldown = _cooldown_seconds(exc)
                     if cooldown:
                         _COOLDOWNS[name] = time.time() + cooldown
-                    # Client errors other than quota/auth are request-specific;
-                    # do not keep retrying the same invalid payload elsewhere.
+                    # Model IDs and feature support differ by provider. Treat
+                    # provider-specific client errors as a provider failure and
+                    # continue to the next configured adapter.
                     if exc.status in (400, 404, 422):
-                        raise RuntimeError(f"{name} rejected the request: {str(exc)[:250]}")
+                        _COOLDOWNS[name] = time.time() + 300
                 except Exception as exc:
                     stat["errors"] += 1
                     stat["last_error"] = type(exc).__name__
