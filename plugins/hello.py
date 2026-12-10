@@ -19,6 +19,7 @@ from plugins.message_info import *
 from plugins.ffprobe import *
 from plugins.social_downloader import *
 from plugins.ai import *
+from plugins.ai_manager_controls import *
 
 P = Config.CMD_PREFIX
 
