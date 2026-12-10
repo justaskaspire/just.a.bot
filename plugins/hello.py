@@ -23,9 +23,10 @@ from plugins.ai_manager_controls import *
 from utils.job_queue import *
 
 P = Config.CMD_PREFIX
+VERSION = "v0.5.0-beta.1"
 
 HELP_TEXT = """
-🤖 JUSTABOT · {sha}
+🤖 JUSTABOT · {version}
 
 🔵 <code>{p}dl</code> — Download videos, photos and other supported media from YouTube, Instagram and TikTok.
 🔵 <code>{p}get</code> — Download media from a Telegram message or a linked Telegram message.
@@ -65,4 +66,4 @@ HELP_TEXT = """
 @app.on_message(filters.me & filters.command("help", prefixes=P))
 async def cmd_help(_, msg: Message):
     print(f"[DIAG] help handler executed; message_id={msg.id}; prefix={P!r}", flush=True)
-    await msg.edit(HELP_TEXT.format(p=P, sha=os.getenv("DEPLOY_COMMIT", "unknown")[:7]))
+    await msg.edit(HELP_TEXT.format(p=P, version=VERSION))
