@@ -213,12 +213,14 @@ async def generate(chat_id, prompt):
     messages.append({"role": "user", "content": prompt})
 
     attempted = []
+    configured = []
     async with _SEMAPHORE:
         async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
             for name in _order():
                 cfg = configs.get(name)
                 if not cfg or not cfg["key"] or (name != "gemini" and not cfg["url"]):
                     continue
+                configured.append(name)
                 if _COOLDOWNS.get(name, 0) > time.time():
                     continue
                 stat = _stat(name)
@@ -260,6 +262,8 @@ async def generate(chat_id, prompt):
                     stat["last_error"] = type(exc).__name__
                     _COOLDOWNS[name] = time.time() + 30
 
-    if not attempted:
+    if not configured:
         raise RuntimeError("No AI provider is configured. Add at least one API key to the hosting environment.")
+    if not attempted:
+        raise RuntimeError("All configured AI providers are in cooldown. Try again after their rate limits reset.")
     raise RuntimeError("All configured AI providers are unavailable or rate-limited. Tried: " + ", ".join(attempted))
