@@ -83,7 +83,7 @@ def cancel_active_and_pause():
     _paused = True
     _resume_event.clear()
     _active["cancel_requested"] = True
-    request_cancel(_active["client"].me.id)
+    request_cancel(_active["client"].me.id, create=True)
     return True
 
 
