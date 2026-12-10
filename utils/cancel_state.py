@@ -15,10 +15,13 @@ def set_phase(user_id: int, phase: str):
         _cancel_state[user_id]["phase"] = phase
 
 
-def request_cancel(user_id: int) -> bool:
-    """Mark the current operation cancelled, including before its first phase."""
-    state = _cancel_state.setdefault(user_id, {"cancelled": False, "phase": None})
-    state["cancelled"] = True
+def request_cancel(user_id: int, create: bool = False) -> bool:
+    """Mark an existing operation cancelled; create state only for a known active queue job."""
+    if user_id not in _cancel_state:
+        if not create:
+            return False
+        _cancel_state[user_id] = {"cancelled": False, "phase": None}
+    _cancel_state[user_id]["cancelled"] = True
     return True
 
 
