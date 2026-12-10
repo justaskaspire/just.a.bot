@@ -21,7 +21,6 @@ from bot import app
 from config import Config
 from utils.helpers import run_cmd
 from utils.cancel_state import request_cancel, get_phase
-from utils.job_queue import cancel_active_and_pause
 
 
 P = Config.CMD_PREFIX
@@ -75,12 +74,6 @@ async def cmd_cancel(client, msg: Message):
 
     user_id = client.me.id
 
-    # Cancel only the running queue job; preserve and pause all waiting jobs.
-    if cancel_active_and_pause():
-        await msg.edit("🛑 Running job cancelled.\n⏸ Waiting jobs are paused and preserved.\nUse .startjobs to continue the queue.")
-        return
-
-    # Keep cancellation working for non-queue operations too.
     if not request_cancel(user_id):
         await msg.edit("**There is no active operation.**")
         await asyncio.sleep(4)
