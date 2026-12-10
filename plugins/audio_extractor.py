@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.job_queue import queue_job
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
@@ -101,6 +102,7 @@ def _status(progress, elapsed, current, target, fmt):
 
 
 @app.on_message(filters.me & filters.command("extractaudio", prefixes=P))
+@queue_job("Extract audio")
 async def cmd_extract_audio(client, msg: Message):
     args = (msg.text or "").split()
     fmt = args[1].lower().lstrip(".") if len(args) > 1 else "mp3"
