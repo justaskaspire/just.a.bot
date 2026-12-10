@@ -37,7 +37,12 @@ HELP_TEXT = """
 🟣 <code>{p}size</code> — Display the file size in MB.
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
-🟠 <code>{p}compress</code> — Compress videos with live progress, elapsed time and output-size tracking.\n🟠 <code>{p}queue</code> — View running and waiting media jobs.\n🟠 <code>{p}pausequeue</code> / <code>{p}resumequeue</code> — Pause or resume queued jobs.\n🟠 <code>{p}clearqueue</code> — Remove all waiting jobs.\n🟠 <code>{p}canceljob ID</code> — Cancel one waiting job.
+🟠 <code>{p}compress</code> — Compress videos with live progress, elapsed time and output-size tracking.
+🟠 <code>{p}queue</code> / <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
+🟠 <code>{p}pausequeue</code> — Finish the current job, then pause the queue.
+🟠 <code>{p}resumequeue</code> — Resume queued jobs.
+🟠 <code>{p}clearqueue</code> — Remove all waiting jobs (does not stop the running job).
+🟠 <code>{p}canceljob ID</code> — Cancel one waiting job, e.g. <code>{p}canceljob 2</code>.
 🟠 <code>{p}cut</code> — Extract a video section using start and end times.
 🟠 <code>{p}split</code> — Split a video into clips of a specified duration.
 🟠 <code>{p}screenshot</code> — Capture frames from a video at intervals or specific timestamps.
