@@ -9,7 +9,7 @@ import tempfile
 import aiohttp
 
 from pyrogram import filters
-from pyrogram.enums import ChatAction
+from pyrogram.enums import ChatAction, ParseMode
 from pyrogram.types import Message
 
 from bot import app
@@ -421,7 +421,7 @@ async def cmd_ai(client, msg: Message):
             await msg.edit("🧠 <b>AI conversation memory cleared.</b>")
             return
         if normalized in {"status", "providers"}:
-            await msg.edit(ai_status_text(), parse_mode="html")
+            await msg.edit(ai_status_text(), parse_mode=ParseMode.HTML)
             return
 
         wants_gemini_tools = bool(Config.GEMINI_API_KEY) and (
