@@ -7,7 +7,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 from bot import app
 from config import Config
-from utils.cancel_state import request_cancel
+from utils.cancel_state import request_cancel, clear
 
 P = Config.CMD_PREFIX
 _MAX_PENDING = 10
@@ -43,6 +43,7 @@ async def _worker():
             job["error"] = str(exc)[:160]
             print(f"[QUEUE] job {job['id']} failed: {exc}", flush=True)
         finally:
+            clear(job["client"].me.id)
             _active = None
 
 
