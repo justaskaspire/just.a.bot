@@ -54,13 +54,6 @@ def _temp_usage():
     return total, count
 
 
-# Bothosting Spark/free-plan allocation supplied by the owner.
-# Disk quota usage is deliberately NOT inferred from host filesystem statistics.
-PLAN_RAM_BYTES = 256 * 1024 * 1024
-PLAN_DISK_BYTES = 512 * 1024 * 1024
-_last_cpu_sample = None
-
-
 def _read_first(paths):
     for path in paths:
         try:
@@ -74,38 +67,28 @@ def _read_first(paths):
 
 
 def _cgroup_memory():
-    # cgroup v2
-    current = _read_first(("/sys/fs/cgroup/memory.current",))
-    limit = _read_first(("/sys/fs/cgroup/memory.max",))
-    if current and limit and limit != "max":
+    candidates = (
+        ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.max"),
+        ("/sys/fs/cgroup/memory/memory.usage_in_bytes",
+         "/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+        ("/sys/fs/cgroup/memory.usage_in_bytes",
+         "/sys/fs/cgroup/memory.limit_in_bytes"),
+    )
+    for current_path, limit_path in candidates:
+        current = _read_first((current_path,))
+        limit = _read_first((limit_path,))
+        if not current or not limit or limit == "max":
+            continue
         try:
             used, total = int(current), int(limit)
             if 0 < total < (1 << 60):
                 return used, total
         except ValueError:
-            pass
-
-    # cgroup v1
-    current = _read_first((
-        "/sys/fs/cgroup/memory/memory.usage_in_bytes",
-        "/sys/fs/cgroup/memory.usage_in_bytes",
-    ))
-    limit = _read_first((
-        "/sys/fs/cgroup/memory/memory.limit_in_bytes",
-        "/sys/fs/cgroup/memory.limit_in_bytes",
-    ))
-    if current and limit:
-        try:
-            used, total = int(current), int(limit)
-            if 0 < total < (1 << 60):
-                return used, total
-        except ValueError:
-            pass
+            continue
     return None
 
 
 def _cgroup_cpu_limit():
-    # cgroup v2 cpu.max: quota period; "max period" means no cgroup quota.
     value = _read_first(("/sys/fs/cgroup/cpu.max",))
     if value:
         try:
@@ -115,7 +98,6 @@ def _cgroup_cpu_limit():
         except (ValueError, ZeroDivisionError):
             pass
 
-    # cgroup v1
     quota = _read_first((
         "/sys/fs/cgroup/cpu/cpu.cfs_quota_us",
         "/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us",
@@ -133,7 +115,6 @@ def _cgroup_cpu_limit():
 
 
 def _cgroup_cpu_usage():
-    # Returns cumulative CPU time in microseconds.
     value = _read_first(("/sys/fs/cgroup/cpu.stat",))
     if value:
         for line in value.splitlines():
@@ -154,94 +135,80 @@ def _cgroup_cpu_usage():
         return None
 
 
-def _workspace_usage():
-    # This is only the deployed application directory footprint, NOT the
-    # hosting platform's complete disk-quota accounting.
-    total = 0
-    for root, dirs, files in os.walk(".", followlinks=False):
-        dirs[:] = [d for d in dirs if d != ".git" and not os.path.islink(os.path.join(root, d))]
-        for name in files:
-            path = os.path.join(root, name)
-            try:
-                if not os.path.islink(path):
-                    total += os.path.getsize(path)
-            except OSError:
-                pass
-    return total
+async def _system_report():
+    # Take two real samples over a short interval; do not reuse stale CPU readings.
+    process = psutil.Process(os.getpid())
+    cpu_limit = _cgroup_cpu_limit()
+    container_cpu_before = _cgroup_cpu_usage()
+    process_cpu_before = process.cpu_times()
+    sample_started = time.monotonic()
+    await asyncio.sleep(0.5)
+    sample_elapsed = max(0.001, time.monotonic() - sample_started)
+    container_cpu_after = _cgroup_cpu_usage()
+    process_cpu_after = process.cpu_times()
 
+    if container_cpu_before is not None and container_cpu_after is not None:
+        used_seconds = max(0.0, (container_cpu_after - container_cpu_before) / 1_000_000)
+        if cpu_limit:
+            cpu_percent = max(0.0, used_seconds / sample_elapsed / cpu_limit * 100)
+            cpu_text = f"{cpu_percent:.1f}% of quota over {sample_elapsed:.2f}s sample"
+        else:
+            cpu_text = f"{used_seconds * 1000:.1f} ms CPU time during {sample_elapsed:.2f}s sample; quota unavailable"
+    else:
+        cpu_text = "Unavailable (container CPU counters not exposed)"
 
-def _system_report(include_workspace=True):
-    global _last_cpu_sample
+    try:
+        process_cpu_seconds = (
+            (process_cpu_after.user + process_cpu_after.system)
+            - (process_cpu_before.user + process_cpu_before.system)
+        )
+        process_cpu_percent = max(0.0, process_cpu_seconds / sample_elapsed * 100)
+        process_cpu_text = f"{process_cpu_percent:.1f}% of one CPU core during sample"
+        process_ram = process.memory_info().rss
+        threads = process.num_threads()
+    except (psutil.Error, OSError):
+        process_cpu_text = "Unavailable"
+        process_ram, threads = None, "Unavailable"
 
-    # RAM: use the container cgroup, never psutil's host-wide memory figures.
     memory = _cgroup_memory()
     if memory:
         ram_used, ram_limit = memory
-        ram_available = max(0, ram_limit - ram_used)
-        ram_percent = min(100.0, ram_used / ram_limit * 100)
-        ram_bar = "█" * round(ram_percent / 10) + "░" * (10 - round(ram_percent / 10))
+        ram_percent = ram_used / ram_limit * 100
         ram_text = (
-            f"{ram_bar} {ram_percent:.1f}%\n"
-            f"Limit: {fmt_bytes(ram_limit)} | Used: {fmt_bytes(ram_used)}\n"
-            f"Available: {fmt_bytes(ram_available)}"
+            f"Used: {fmt_bytes(ram_used)} / Limit: {fmt_bytes(ram_limit)} "
+            f"({ram_percent:.1f}%)\n"
+            f"Available by cgroup accounting: {fmt_bytes(max(0, ram_limit - ram_used))}"
         )
     else:
-        ram_used = ram_limit = None
-        ram_text = "Container memory limit: Unavailable\nUsage: Unavailable"
+        ram_text = "Unavailable (container memory counters/limit not exposed)"
 
-    # CPU: calculate usage from cumulative cgroup CPU time, normalized to
-    # the cgroup quota (e.g. 0.25 CPU = 25% of the allocated CPU).
-    cpu_limit = _cgroup_cpu_limit()
-    cpu_total = _cgroup_cpu_usage()
-    now = time.monotonic()
-    cpu_percent = None
-    if cpu_limit and cpu_total is not None and _last_cpu_sample is not None:
-        previous_time, previous_total = _last_cpu_sample
-        elapsed = now - previous_time
-        if elapsed > 0:
-            cpu_percent = max(0.0, (cpu_total - previous_total) / 1_000_000 / elapsed / cpu_limit * 100)
-            cpu_percent = min(100.0, cpu_percent)
-    if cpu_total is not None:
-        _last_cpu_sample = (now, cpu_total)
-
-    if cpu_limit:
-        cpu_limit_text = f"{cpu_limit:.2f} vCPU"
-    else:
-        cpu_limit_text = "Unavailable"
-    if cpu_percent is None:
-        cpu_text = f"Usage: Measuring… | Allocated: {cpu_limit_text}"
-    else:
-        bar_count = max(0, min(10, round(cpu_percent / 10)))
-        cpu_bar = "█" * bar_count + "░" * (10 - bar_count)
-        cpu_text = f"{cpu_bar} {cpu_percent:.1f}% of allocation | Allocated: {cpu_limit_text}"
-
-    process = psutil.Process(os.getpid())
     try:
-        process_ram = process.memory_info().rss
-        threads = process.num_threads()
-        process_cpu = process.cpu_percent(interval=None)
-    except (psutil.Error, OSError):
-        process_ram, threads, process_cpu = 0, "?", 0.0
+        disk = psutil.disk_usage(os.path.abspath("temp"))
+        disk_text = (
+            f"Filesystem total: {fmt_bytes(disk.total)}\n"
+            f"Used: {fmt_bytes(disk.used)} ({disk.percent:.1f}%)\n"
+            f"Free: {fmt_bytes(disk.free)}\n"
+            "Note: OS filesystem figures; Bothosting account quota may be different."
+        )
+    except (OSError, ValueError):
+        disk_text = "Unavailable (filesystem statistics could not be read)"
 
     temp_bytes, temp_files = _temp_usage()
-    workspace_text = fmt_bytes(_workspace_usage()) if include_workspace else "Not scanned during live refresh"
-    disk_text = (
-        f"Plan allocation: {fmt_bytes(PLAN_DISK_BYTES)}\n"
-        "Used: Unavailable (hosting quota accounting is not exposed to the container)\n"
-        "Free: Unavailable\n"
-        f"App directory footprint: {workspace_text} (not total quota usage)"
-    )
+    cpu_limit_text = f"{cpu_limit:.3f} vCPU quota" if cpu_limit else "Unavailable"
+    process_ram_text = fmt_bytes(process_ram) if process_ram is not None else "Unavailable"
 
     return (
-        "**JUSTABOT RESOURCE STATUS**\n"
-        f"\n**🖥 CPU (CONTAINER)**\n{cpu_text}\n"
+        "**JUSTABOT RESOURCE STATUS — SNAPSHOT**\n"
+        f"\n**🖥 CPU (CONTAINER)**\nUsage: {cpu_text}\nQuota: {cpu_limit_text}\n"
         f"\n**🧠 RAM (CONTAINER)**\n{ram_text}\n"
-        f"\n**💾 DISK (BOTHOSTING PLAN)**\n{disk_text}\n"
+        f"\n**💾 DISK (FILESYSTEM)**\n{disk_text}\n"
         f"\n**📦 TEMP FOLDER**\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\n"
-        f"\n**⚙️ BOT PROCESS**\nPID: {process.pid} | Process CPU: {process_cpu:.1f}%\n"
-        f"RAM: {fmt_bytes(process_ram)} | Threads: {threads}\n"
+        f"\n**⚙️ BOT PROCESS**\nPID: {process.pid}\n"
+        f"RAM: {process_ram_text} | Threads: {threads}\n"
+        f"CPU: {process_cpu_text}\n"
         f"\n**⏱ UPTIME**\nBot: {_duration(time.time() - START_TIME)}\n"
-        f"\n**🐍 SOFTWARE**\nPython: {platform.python_version()}"
+        f"\n**🐍 SOFTWARE**\nPython: {platform.python_version()}\n"
+        f"OS: {platform.platform()}"
     )
 
 
@@ -309,64 +276,9 @@ async def cmd_info(client, msg: Message):
 @app.on_message(filters.me & filters.command("status", prefixes=P))
 async def cmd_status(_, msg: Message):
     try:
-        await msg.edit(_system_report())
+        await msg.edit(await _system_report())
     except Exception as exc:
         await msg.edit(f"❌ Could not read system statistics: {str(exc)[:250]}")
-
-
-# One live monitor per chat. Refreshing is deliberately limited to once every 5 seconds.
-_LIVE_MONITORS = {}
-
-
-async def _run_live_monitor(status_message, key, stop_event):
-    try:
-        while not stop_event.is_set():
-            try:
-                report = _system_report(include_workspace=False)
-                await status_message.edit(
-                    report + f"\n\n🔄 **Live refresh:** every 5 seconds | `{P}stoplive` to stop"
-                )
-            except Exception as exc:
-                print(f"[LIVE] monitor stopped after Telegram update error: {exc}", flush=True)
-                break
-            try:
-                await asyncio.wait_for(stop_event.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                pass
-    finally:
-        _LIVE_MONITORS.pop(key, None)
-        if stop_event.is_set():
-            try:
-                await status_message.edit(
-                    _system_report(include_workspace=False) + "\n\n⏹ **Live monitoring stopped.**"
-                )
-            except Exception:
-                pass
-
-
-@app.on_message(filters.me & filters.command("live", prefixes=P))
-async def cmd_live(_, msg: Message):
-    key = (msg.chat.id, _.me.id)
-    existing = _LIVE_MONITORS.get(key)
-    if existing and not existing[1].done():
-        await msg.edit(f"🔄 Live status is already running. Use `{P}stoplive` to stop it.")
-        return
-    stop_event = asyncio.Event()
-    task = asyncio.create_task(_run_live_monitor(msg, key, stop_event))
-    _LIVE_MONITORS[key] = (stop_event, task)
-
-
-@app.on_message(filters.me & filters.command("stoplive", prefixes=P))
-async def cmd_stop_live(_, msg: Message):
-    key = (msg.chat.id, _.me.id)
-    existing = _LIVE_MONITORS.get(key)
-    if not existing or existing[1].done():
-        await msg.edit("ℹ️ No live status monitor is running in this chat.")
-        return
-    stop_event, task = existing
-    stop_event.set()
-    await msg.edit("⏹ Stopping live status...")
-    await task
 
 
 @app.on_message(filters.me & filters.command("clear_storage", prefixes=P))
