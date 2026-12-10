@@ -1,6 +1,7 @@
 """
 Core commands: ping, IDs, user info, system monitoring and temp cleanup.
 """
+import asyncio
 import os
 import platform
 import shutil
@@ -169,7 +170,7 @@ def _workspace_usage():
     return total
 
 
-def _system_report():
+def _system_report(include_workspace=True):
     global _last_cpu_sample
 
     # RAM: use the container cgroup, never psutil's host-wide memory figures.
@@ -223,12 +224,12 @@ def _system_report():
         process_ram, threads, process_cpu = 0, "?", 0.0
 
     temp_bytes, temp_files = _temp_usage()
-    workspace_bytes = _workspace_usage()
+    workspace_text = fmt_bytes(_workspace_usage()) if include_workspace else "Not scanned during live refresh"
     disk_text = (
         f"Plan allocation: {fmt_bytes(PLAN_DISK_BYTES)}\n"
         "Used: Unavailable (hosting quota accounting is not exposed to the container)\n"
         "Free: Unavailable\n"
-        f"App directory footprint: {fmt_bytes(workspace_bytes)} (not total quota usage)"
+        f"App directory footprint: {workspace_text} (not total quota usage)"
     )
 
     return (
@@ -311,6 +312,61 @@ async def cmd_status(_, msg: Message):
         await msg.edit(_system_report())
     except Exception as exc:
         await msg.edit(f"❌ Could not read system statistics: {str(exc)[:250]}")
+
+
+# One live monitor per chat. Refreshing is deliberately limited to once every 5 seconds.
+_LIVE_MONITORS = {}
+
+
+async def _run_live_monitor(status_message, key, stop_event):
+    try:
+        while not stop_event.is_set():
+            try:
+                report = _system_report(include_workspace=False)
+                await status_message.edit(
+                    report + f"\n\n🔄 **Live refresh:** every 5 seconds | `{P}stoplive` to stop"
+                )
+            except Exception as exc:
+                print(f"[LIVE] monitor stopped after Telegram update error: {exc}", flush=True)
+                break
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                pass
+    finally:
+        _LIVE_MONITORS.pop(key, None)
+        if stop_event.is_set():
+            try:
+                await status_message.edit(
+                    _system_report(include_workspace=False) + "\n\n⏹ **Live monitoring stopped.**"
+                )
+            except Exception:
+                pass
+
+
+@app.on_message(filters.me & filters.command("live", prefixes=P))
+async def cmd_live(_, msg: Message):
+    key = (msg.chat.id, _.me.id)
+    existing = _LIVE_MONITORS.get(key)
+    if existing and not existing[1].done():
+        await msg.edit(f"🔄 Live status is already running. Use `{P}stoplive` to stop it.")
+        return
+    stop_event = asyncio.Event()
+    task = asyncio.create_task(_run_live_monitor(msg, key, stop_event))
+    _LIVE_MONITORS[key] = (stop_event, task)
+
+
+@app.on_message(filters.me & filters.command("stoplive", prefixes=P))
+async def cmd_stop_live(_, msg: Message):
+    key = (msg.chat.id, _.me.id)
+    existing = _LIVE_MONITORS.get(key)
+    if not existing or existing[1].done():
+        await msg.edit("ℹ️ No live status monitor is running in this chat.")
+        return
+    stop_event, task = existing
+    stop_event.set()
+    await msg.edit("⏹ Stopping live status...")
+    await task
 
 
 @app.on_message(filters.me & filters.command("clear_storage", prefixes=P))
