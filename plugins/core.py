@@ -150,8 +150,8 @@ async def _system_report():
     if container_cpu_before is not None and container_cpu_after is not None:
         used_seconds = max(0.0, (container_cpu_after - container_cpu_before) / 1_000_000)
         if cpu_limit:
-            cpu_percent = min(100.0, used_seconds / sample_elapsed / cpu_limit * 100)
-            cpu_text = f"{cpu_percent:.1f}% of measured container CPU allocation"
+            cpu_percent = max(0.0, used_seconds / sample_elapsed / cpu_limit * 100)
+            cpu_text = f"{cpu_percent:.1f}% of quota over {sample_elapsed:.2f}s sample"
         else:
             cpu_text = f"{used_seconds * 1000:.1f} ms CPU time during {sample_elapsed:.2f}s sample; quota unavailable"
     else:
@@ -198,7 +198,7 @@ async def _system_report():
     process_ram_text = fmt_bytes(process_ram) if process_ram is not None else "Unavailable"
 
     return (
-        "**JUSTABOT RESOURCE STATUS — LIVE SNAPSHOT**\n"
+        "**JUSTABOT RESOURCE STATUS — SNAPSHOT**\n"
         f"\n**🖥 CPU (CONTAINER)**\nUsage: {cpu_text}\nQuota: {cpu_limit_text}\n"
         f"\n**🧠 RAM (CONTAINER)**\n{ram_text}\n"
         f"\n**💾 DISK (FILESYSTEM)**\n{disk_text}\n"
