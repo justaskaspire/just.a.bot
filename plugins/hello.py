@@ -20,6 +20,7 @@ from plugins.ffprobe import *
 from plugins.social_downloader import *
 from plugins.ai import *
 from plugins.ai_manager_controls import *
+from utils.job_queue import *
 
 P = Config.CMD_PREFIX
 
@@ -36,7 +37,7 @@ HELP_TEXT = """
 🟣 <code>{p}size</code> — Display the file size in MB.
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
-🟠 <code>{p}compress</code> — Compress videos with live progress, elapsed time and output-size tracking.
+🟠 <code>{p}compress</code> — Compress videos with live progress, elapsed time and output-size tracking.\n🟠 <code>{p}queue</code> — View running and waiting media jobs.\n🟠 <code>{p}pausequeue</code> / <code>{p}resumequeue</code> — Pause or resume queued jobs.\n🟠 <code>{p}clearqueue</code> — Remove all waiting jobs.\n🟠 <code>{p}canceljob ID</code> — Cancel one waiting job.
 🟠 <code>{p}cut</code> — Extract a video section using start and end times.
 🟠 <code>{p}split</code> — Split a video into clips of a specified duration.
 🟠 <code>{p}screenshot</code> — Capture frames from a video at intervals or specific timestamps.
