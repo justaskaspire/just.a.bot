@@ -68,7 +68,7 @@ Supported adapters:
 
 Set only the API keys you have in the hosting environment. For Cloudflare, both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are required. Models and provider order are configurable in `.env`; see `.env.example`.
 
-Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters.
+Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters. Use `.ai providers` for the provider list, `.ai use groq` or `.ai use gemini` to pin this chat to one provider, and `.ai use auto` to restore automatic fallback. Manual mode does not fall back to another provider.
 
 The existing Gemini media-analysis path and Gemini web-search, URL-context and JustaBot command-tool flow are retained. Those advanced tools still require `GEMINI_API_KEY`. Media requests are not yet routed through provider fallback.
 
