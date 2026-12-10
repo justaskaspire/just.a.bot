@@ -46,15 +46,15 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
 def _compression_status(progress, elapsed, output_size):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
     return (
-        "⚙️ **Compressing video — single pass**\\n"
-        f"{make_bar(progress)} **{progress:.1f}%**\\n\\n"
-        f"📦 Output so far: {fmt_bytes(output_size)}\\n\\n"
-        f"⏱️ Elapsed: {fmt_eta(elapsed)}\\n"
-        f"⏳ Estimated time left: ~{fmt_eta(eta)}\\n\\n"
-        "🎬 Resolution: 640×360\\n"
-        "🎞 FPS: 23\\n"
-        "🎚 Quality: CRF 26\\n"
-        "🔊 Audio: AAC 60 kbps\\n\\n"
+        "⚙️ **Compressing video — single pass**\n"
+        f"{make_bar(progress)} **{progress:.1f}%**\n\n"
+        f"📦 Output so far: {fmt_bytes(output_size)}\n\n"
+        f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
+        f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
+        "🎬 Resolution: 640×360\n"
+        "🎞 FPS: 23\n"
+        "🎚 Quality: CRF 26\n"
+        "🔊 Audio: AAC 60 kbps\n\n"
         "Send `.cancel` to stop."
     )
 
