@@ -20,7 +20,7 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.helpers import run_cmd
-from utils.cancel_state import request_cancel, get_phase
+from utils.cancel_state import request_cancel, get_phase\nfrom utils.job_queue import cancel_active_and_pause
 
 
 P = Config.CMD_PREFIX
