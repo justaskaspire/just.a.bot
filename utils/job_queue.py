@@ -7,6 +7,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 from bot import app
 from config import Config
+from utils.cancel_state import request_cancel
 
 P = Config.CMD_PREFIX
 _MAX_PENDING = 10
@@ -33,7 +34,9 @@ async def _worker():
         _history.appendleft(job)
         try:
             await job["handler"](job["client"], job["message"])
-            if job["status"] == "running":
+            if job.get("cancel_requested"):
+                job["status"] = "cancelled"
+            elif job["status"] == "running":
                 job["status"] = "finished"
         except Exception as exc:
             job["status"] = "failed"
@@ -71,17 +74,29 @@ def queue_job(label):
     return decorate
 
 
+def cancel_active_and_pause():
+    """Request cancellation of only the active job and hold all waiting jobs."""
+    global _paused
+    if _active is None:
+        return False
+    _paused = True
+    _resume_event.clear()
+    _active["cancel_requested"] = True
+    request_cancel(_active["client"].me.id)
+    return True
+
+
 def _format_jobs():
     rows = [f"⚙️ Running: #{_active['id']} — {_active['label']}" if _active
             else "⚙️ Running: none"]
     if _paused:
         rows.append("⏸ Queue paused")
     rows.append("Waiting:")
-    rows.extend(f"🕒 #{j['id']} — {j['label']}" for j in _pending) if _pending else rows.append("none")
+    rows.extend(f"⏸ #{j['id']} — {j['label']}" if _paused else f"🕒 #{j['id']} — {j['label']}" for j in _pending) if _pending else rows.append("none")
     recent = [j for j in _history if j is not _active]
     if recent:
         rows.append("Recent:")
-        rows.extend(f"{'✅' if j['status'] == 'finished' else '❌' if j['status'] == 'failed' else '🛑'} "
+        rows.extend(f"{'✅' if j['status'] == 'finished' else '❌' if j['status'] == 'failed' else '🛑' if j['status'] == 'cancelled' else '⏳'} "
                     f"#{j['id']} — {j['label']} ({j['status']})" for j in recent[:5])
     return "\n".join(rows)
 
@@ -99,12 +114,12 @@ async def pause_queue(_, msg: Message):
     await msg.edit("⏸ Queue paused. The current job will finish; waiting jobs will not start.")
 
 
-@app.on_message(filters.me & filters.command("resumequeue", prefixes=P))
+@app.on_message(filters.me & filters.command(["startjobs", "resumequeue"], prefixes=P))
 async def resume_queue(_, msg: Message):
     global _paused
     _paused = False
     _resume_event.set()
-    await msg.edit("▶️ Queue resumed. The next waiting job will start automatically.")
+    await msg.edit("▶️ Queue resumed. Waiting jobs will continue in their original order.")
     await _ensure_worker()
 
 
