@@ -123,6 +123,14 @@ async def cmd_compress_stream(client, msg: Message):
         await client.send_message(dest, "❌ FFmpeg was not found on this hosting environment.")
         return
 
+    if not _container_memory():
+        await client.send_message(
+            dest,
+            "❌ .cpss cannot start safely because the container RAM limit is not exposed. "
+            "Without a real RAM reading, the bot cannot enforce its memory safety thresholds.",
+        )
+        return
+
     size = int(media.get("size") or 0)
     if size and size > Config.MAX_DL_BYTES:
         await client.send_message(
@@ -232,10 +240,15 @@ async def cmd_compress_stream(client, msg: Message):
                         )
                         await safe_edit(
                             status,
-                            _status(last_progress, time.monotonic() - started, 
+                            _status(last_progress, time.monotonic() - started,
                                     output_path.stat().st_size if output_path.exists() else 0,
                                     duration, memory_warning=True),
                         )
+                else:
+                    raise RuntimeError(
+                        "Container RAM monitoring became unavailable during compression. "
+                        "Stopped safely because the memory limit can no longer be verified."
+                    )
 
             free_now = psutil.disk_usage(str(TEMP)).free
             if free_now <= DISK_RESERVE:
