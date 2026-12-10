@@ -438,10 +438,10 @@ async def cmd_ai(client, msg: Message):
                 chunks = _split_text(answer)
                 await msg.edit(
                     chunks[0] + f"\\n\\n<i>via {result['provider']} · {result['model']}</i>",
-                    parse_mode="html",
+                    parse_mode=None,
                     disable_web_page_preview=True,
                 )
-                for chunk in chunks[1:]:
+                for chunk in chunks[1:]
                     await client.send_message(
                         msg.chat.id, chunk, reply_to_message_id=msg.id,
                         parse_mode=None, disable_web_page_preview=True,
