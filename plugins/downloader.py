@@ -390,6 +390,7 @@ async def cmd_get(client, msg: Message):
 # .batch <url> <end_msg_id>
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.me & filters.command("batch", prefixes=P))
+@queue_job("Telegram batch download")
 async def cmd_batch(client, msg: Message):
     await msg.delete()
     dest = msg.chat.id
