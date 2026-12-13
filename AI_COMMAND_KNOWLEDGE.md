@@ -8,7 +8,7 @@ The user must run the normal command themselves. Never invent syntax or options.
 
 - The configured command prefix is `Config.CMD_PREFIX` (default: `.`). Examples below use `.`.
 - Many media commands require replying to the source Telegram message.
-- Heavy media jobs use the FIFO queue. One heavy job runs at a time; at most 10 jobs can wait.
+- Heavy media jobs use the FIFO job manager. One heavy job runs at a time; at most 10 jobs can wait.
 - Media processing depends on FFmpeg/FFprobe where stated and on available temporary disk space.
 - Telegram access restrictions and the configured download-size limit still apply.
 - Never imply that .ai can run these commands. Explain the syntax and let the user send the command separately.
@@ -22,7 +22,7 @@ Downloads supported media from YouTube, Instagram, or TikTok.
 - Add `photo` for photo downloads; photo mode supports Instagram and TikTok.
 - Instagram post URLs using `/p/` automatically try photo extraction.
 - Instagram/TikTok photo sets are limited to 10 photos and 140 MB total by the current implementation.
-- This command is queued.
+- This command is handled by the jobs manager.
 
 Examples: `.dl https://...`, `.dl https://... audio`, `.dl https://... photo`.
 
@@ -32,14 +32,14 @@ Downloads media from a replied-to Telegram message, or from a Telegram message U
 - Download from a URL: `.get https://t.me/channel/message_id`
 - Optional custom filename: `.get https://t.me/channel/message_id filename.mp4`
 - Optional custom filename when replying: reply and send `.get filename.mp4`.
-- This command is queued. Telegram must allow the account to access the source message.
+- This command is added to the jobs manager. Telegram must allow the account to access the source message.
 
 ### `.batch <telegram_url> <end_message_id>`
 Downloads a range of Telegram messages beginning at the message ID in the URL and ending at the supplied ID.
 - Example: `.batch https://t.me/channel/100 120`
 - Maximum 500 messages per request.
 - End ID must be greater than or equal to the starting ID.
-- This command is queued and requires access to the source chat.
+- This command is handled by the jobs manager and requires access to the source chat.
 
 ### `.ren <telegram_url> [end_message_id]`
 Forwards messages from a Telegram message URL without citing the original source.
@@ -68,7 +68,7 @@ Reply to a video with `.compress`.
 - Current encode settings: 640x360 output canvas, 23 FPS, H.264/libx264, CRF 26, AAC audio at 60 kbps.
 - Uses a single FFmpeg encoding pass and reports progress.
 - Requires FFmpeg and FFprobe, sufficient temporary disk space, and a supported video.
-- This command is queued and can be cancelled with `.cancel`.
+- This command is managed as a job and can be cancelled with `.cancel`.
 
 ### `.split <minutes>`
 Reply to a video with a clip duration in minutes.
@@ -77,7 +77,7 @@ Reply to a video with a clip duration in minutes.
 - Produces MP4 clips using FFmpeg stream copy (no re-encoding), so it does not intentionally reduce source quality.
 - Segment boundaries follow keyframes and may differ slightly from exact requested timestamps.
 - Requires FFmpeg and FFprobe and enough temporary disk space.
-- This command is queued and can be cancelled with `.cancel`.
+- This command is managed as a job and can be cancelled with `.cancel`.
 
 ### `.cut <start> <end>`
 Reply to a video and specify the start and end timestamps.
@@ -85,14 +85,14 @@ Reply to a video and specify the start and end timestamps.
 - Examples: `.cut 10 45`, `.cut 01:20 02:30`, `.cut 00:01:20 00:02:30`.
 - End must be later than start.
 - Uses fast stream copy (no re-encoding); cut points may shift to nearby keyframes.
-- This command is queued and can be cancelled with `.cancel`.
+- This command is managed as a job and can be cancelled with `.cancel`.
 
 ### `.screenshot [count|HH:MM:SS]`
 Reply to a video.
 - No argument: capture one screenshot.
 - Allowed count values: 1, 5, 10, 15, or 20.
 - Alternatively provide one timestamp, e.g. `.screenshot 00:00:15`.
-- This command is queued and can be cancelled with `.cancel`.
+- This command is managed as a job and can be cancelled with `.cancel`.
 
 ### `.extractaudio [format]`
 Reply to a video.
@@ -100,27 +100,27 @@ Reply to a video.
 - Default format is MP3.
 - Examples: `.extractaudio`, `.extractaudio m4a`, `.extractaudio flac`.
 - Requires FFmpeg and FFprobe, sufficient disk space, and a video with an audio track.
-- This command is queued and can be cancelled with `.cancel`.
+- This command is managed as a job and can be cancelled with `.cancel`.
 
-## Queue and job controls
+## Jobs and job controls
 
-### `.queue` / `.jobs`
-Shows the currently running job, waiting jobs, queue pause state, and recent job results.
+### `.jobs`
+Shows the currently running job, waiting jobs, jobs pause state, and recent job results.
 
-### `.pausequeue`
-Lets the currently running job finish, then pauses the queue. Waiting jobs remain queued.
+### `.pausejobs`
+Lets the currently running job finish, then pauses the jobs. Waiting jobs remain waiting.
 
-### `.startjobs` / `.resumequeue`
-Resumes a paused queue and continues waiting jobs in their original order.
+### `.startjobs`
+Resumes paused jobs and continues waiting jobs in their original order.
 
-### `.clearqueue`
+### `.clearjobs`
 Removes all waiting jobs. It does not interrupt the currently running job.
 
 ### `.canceljob <job_id>`
 Cancels one waiting job by its numeric ID. It does not cancel a running job.
 
 ### `.cancel`
-Requests cancellation of the active operation and pauses the remaining queue. It is not the command for removing one specific waiting job; use `.canceljob <job_id>` for that.
+Requests cancellation of the active operation and pauses the remaining jobs. It is not the command for removing one specific waiting job; use `.canceljob <job_id>` for that.
 
 ## Utilities and account/chat information
 
@@ -138,8 +138,15 @@ Checks Telegram response latency.
 ### `.status`
 Displays container CPU/RAM information, app-directory footprint, temporary-folder usage, process information, uptime, and Python version. The host's complete disk-quota usage/free space may be unavailable from inside the container; do not claim the app-directory footprint is the full hosting quota usage.
 
+### `.storage [reserve]`
+- `.storage`: shows filesystem totals/free space, a 150 MiB monitoring reserve, temporary-folder size/file count, and a health label.
+- `.storage reserve`: explains the configured monitoring reserve.
+- The old `.storage jobs` subcommand has been removed; use `.jobs` instead.
+- The old `.storage clean` subcommand has been removed; use `.clear_storage` for temporary-file cleanup.
+- Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
+
 ### `.clear_storage`
-Deletes items inside the bot's `temp/` directory when no tracked operation is active. It is a destructive cleanup operation; users should understand that temporary files in that directory are removed.
+Legacy cleanup command. Deletes items inside the bot's `temp/` directory when no tracked operation is active. It is a destructive cleanup operation; users should understand that temporary files in that directory are removed.
 
 ### `.del`
 - Reply to a message and send `.del` to delete the replied-to message.
@@ -181,9 +188,9 @@ AI chat and assistant knowledge.
 ### `.help`
 Shows the user-facing command list and bot version.
 
-The current help text lists 29 command names when aliases are counted separately:
-`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `queue`, `jobs`, `pausequeue`, `startjobs`, `resumequeue`, `clearqueue`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
-Aliases: `queue`/`jobs` and `startjobs`/`resumequeue`.
+The current help text lists these command names:
+`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `jobs`, `pausejobs`, `startjobs`, `clearjobs`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
+No legacy command aliases remain.
 
 ## Accuracy rules for JustaBot AI
 

@@ -10,7 +10,7 @@ from plugins.downloader import *
 from plugins.Forward import *
 from plugins.tools import *
 from plugins.compressor import *
-from plugins.compressor_stream import *
+from plugins.stream_compressor import *
 from plugins.audio_extractor import *
 from plugins.splitter import *
 from plugins.screenshot import *
@@ -21,7 +21,8 @@ from plugins.ffprobe import *
 from plugins.social_downloader import *
 from plugins.ai import *
 from plugins.ai_manager_controls import *
-from utils.job_queue import *
+from utils.jobs import *
+from storage_manager import *
 
 P = Config.CMD_PREFIX
 VERSION = "v0.5.0-beta.1"
@@ -39,19 +40,18 @@ HELP_TEXT = """
 🟣 <code>{p}size</code> — Display the file size in MB.
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
-🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress.
-🟠 <code>{p}cpss</code> — Experimental streaming compression; avoids saving the original locally. Some MP4 files may not be stream-compatible.
-🟠 <code>{p}queue</code> / <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
-🟠 <code>{p}pausequeue</code> — Finish the current job, then pause the queue.
-🟠 <code>{p}startjobs</code> — Start or resume paused queued jobs. (Alias: <code>{p}resumequeue</code>)
-🟠 <code>{p}clearqueue</code> — Remove all waiting jobs (does not stop the running job).
+🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress (unchanged).\n🟠 <code>{p}streamcompress</code> — Stream Telegram video into FFmpeg to avoid saving the original input file locally.\n🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
+🟠 <code>{p}pausejobs</code> — Finish the current job, then pause jobs.
+🟠 <code>{p}startjobs</code> — Start or resume paused waiting jobs.
+🟠 <code>{p}clearjobs</code> — Remove all waiting jobs (does not stop the running job).
 🟠 <code>{p}canceljob ID</code> — Cancel one waiting job, e.g. <code>{p}canceljob 2</code>.
 🟠 <code>{p}cut</code> — Extract a video section using start and end times.
 🟠 <code>{p}split</code> — Split a video into clips of a specified duration.
 🟠 <code>{p}screenshot</code> — Capture frames from a video at intervals or specific timestamps.
 🟠 <code>{p}extractaudio</code> — Extract audio from videos in MP3, M4A, WAV, AAC or FLAC.
 
-🟢 <code>{p}clear_storage</code> — Delete temporary files to free up storage.
+🟢 <code>{p}storage</code> — Inspect disk usage and temporary storage.
+🟢 <code>{p}storage reserve</code> — Show the configured storage safety reserve.
 
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
@@ -61,7 +61,7 @@ HELP_TEXT = """
 ⚪ <code>{p}status</code> — Display a one-time bot and system status report.
 ⚪ <code>{p}id</code> — Retrieve Telegram user, chat and message IDs.
 ⚪ <code>{p}del</code> — Delete replied-to messages or message ranges.
-⚪ <code>{p}cancel</code> — Cancel only the running job and pause the remaining queue.
+⚪ <code>{p}cancel</code> — Cancel only the running job and pause the remaining jobs.
 """.strip()
 
 

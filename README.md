@@ -8,6 +8,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Batch media downloads.
 - Split a replied-to video into independently playable clips using `.split <minutes>` (for example, `.split 10` creates clips of about 10 minutes each).
 - Compress videos using FFmpeg.
+- Inspect filesystem and temporary-folder usage with `.storage`; safely clean temporary files when no media job is active or waiting.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
 - Chat utilities: delete, save, pin and unpin.

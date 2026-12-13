@@ -1,0 +1,194 @@
+"""Streaming-input video compression (separate from the original .compress)."""
+import asyncio
+import shutil
+import time
+from pathlib import Path
+
+import psutil
+from pyrogram import filters
+from pyrogram.types import Message
+
+from bot import app
+from config import Config
+from utils.jobs import jobs_job
+from utils.helpers import get_media_info
+from utils.cancel_state import OperationCancelled, clear, is_cancelled, set_phase, start_phase
+from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
+
+P = Config.CMD_PREFIX
+TEMP = Path("temp")
+TEMP.mkdir(exist_ok=True)
+RESERVE_BYTES = 150 * 1024 * 1024
+
+
+def _status(progress, elapsed, output_size, downloaded, total):
+    eta = elapsed * (100 - progress) / progress if progress > 0 else 0
+    total_text = fmt_bytes(total) if total else "unknown"
+    return (
+        "🌊 **Streaming compression**\n"
+        f"{make_bar(progress)} **{progress:.1f}%**\n\n"
+        f"⬇️ Streamed: {fmt_bytes(downloaded)} / {total_text}\n"
+        f"📦 Output: {fmt_bytes(output_size)}\n"
+        f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
+        f"⏳ ETA: ~{fmt_eta(eta)}\n\n"
+        "🎬 640×360 · 23 FPS · H.264 CRF 26\n"
+        "🔊 AAC 60 kbps\n"
+        f"Send `{P}cancel` to stop."
+    )
+
+
+@app.on_message(filters.me & filters.command("streamcompress", prefixes=P))
+@jobs_job("Streaming compression")
+async def cmd_streamcompress(client, msg: Message):
+    source = msg.reply_to_message
+    dest = msg.chat.id
+    await msg.delete()
+
+    if not source:
+        note = await client.send_message(dest, f"Reply to a video with `{P}streamcompress`.")
+        await asyncio.sleep(7)
+        await note.delete()
+        return
+
+    media = get_media_info(source)
+    if not media or media.get("type") not in ("video", "video_note", "animation", "document"):
+        await client.send_message(dest, "❌ Please reply to a video message.")
+        return
+    if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
+        await client.send_message(dest, "❌ The replied document is not recognized as a video.")
+        return
+
+    total = int(media.get("size") or 0)
+    if total and total > Config.MAX_DL_BYTES:
+        await client.send_message(dest, f"❌ Video exceeds the configured limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
+        return
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        await client.send_message(dest, "❌ FFmpeg was not found on this host.")
+        return
+
+    # Input is streamed from Telegram; only the encoded output needs local disk.
+    free_disk = psutil.disk_usage(str(TEMP)).free
+    if free_disk < RESERVE_BYTES + 50 * 1024 * 1024:
+        await client.send_message(
+            dest,
+            "❌ Not enough free disk space for a safe output file. "
+            f"Keep at least {fmt_bytes(RESERVE_BYTES + 50 * 1024 * 1024)} free."
+        )
+        return
+
+    user_id = client.me.id
+    work_dir = TEMP / f"streamcompress_{msg.id}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    output_path = work_dir / "stream-compressed.mp4"
+    status = await client.send_message(dest, "🌊 Connecting to Telegram media stream...")
+    process = None
+    producer = None
+    downloaded = 0
+    started = time.monotonic()
+    duration = float(getattr(source.video, "duration", 0) if source.video else getattr(source.video_note, "duration", 0) if source.video_note else getattr(source.animation, "duration", 0) if source.animation else 0)
+
+    try:
+        start_phase(user_id, "downloading")
+        args = [
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", "pipe:0",
+            "-map", "0:v:0", "-vf",
+            "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+            "-pix_fmt", "yuv420p", "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
+            "-f", "mp4", "-movflags", "+faststart",
+            "-progress", "pipe:1", "-nostats", str(output_path),
+        ]
+        process = await asyncio.create_subprocess_exec(
+            *args, stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )
+
+        async def feed_telegram_stream():
+            nonlocal downloaded
+            try:
+                async for chunk in client.stream_media(source):
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    process.stdin.write(chunk)
+                    await process.stdin.drain()
+                    downloaded += len(chunk)
+            finally:
+                if process.stdin and not process.stdin.is_closing():
+                    process.stdin.close()
+                    try:
+                        await process.stdin.wait_closed()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+
+        producer = asyncio.create_task(feed_telegram_stream())
+        set_phase(user_id, "compressing")
+        last_edit = 0.0
+        while True:
+            line = await process.stdout.readline()
+            if not line:
+                break
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if line.startswith(b"out_time_ms="):
+                now = time.monotonic()
+                if now - last_edit >= 3:
+                    last_edit = now
+                    try:
+                        out_us = int(line.decode().strip().split("=", 1)[1] or 0)
+                    except (ValueError, IndexError):
+                        out_us = 0
+                    progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
+                    elapsed = time.monotonic() - started
+                    out_size = output_path.stat().st_size if output_path.exists() else 0
+                    if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
+                        raise RuntimeError("Storage safety reserve reached during encoding.")
+                    await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
+
+        if not producer.done():
+            producer.cancel()
+            await asyncio.gather(producer, return_exceptions=True)
+            raise RuntimeError("FFmpeg stopped before Telegram finished streaming the input.")
+        await producer
+        return_code = await process.wait()
+        if return_code != 0:
+            raise RuntimeError("FFmpeg could not process this streamed input. Some MP4 files require a seekable input.")
+        if not output_path.exists() or output_path.stat().st_size == 0:
+            raise RuntimeError("FFmpeg produced no output.")
+        if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
+            raise RuntimeError("Storage reserve reached; output was not uploaded.")
+
+        output_size = output_path.stat().st_size
+        set_phase(user_id, "uploading")
+        await safe_edit(status, f"⬆️ Uploading result...\nStreamed: {fmt_bytes(downloaded)}\nOutput: {fmt_bytes(output_size)}")
+        await client.send_video(
+            dest, str(output_path),
+            caption=f"✅ **Streaming compression complete**\nInput streamed: `{fmt_bytes(downloaded)}`\nOutput: `{fmt_bytes(output_size)}`",
+            supports_streaming=True, progress=progress_cb,
+            progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id),
+        )
+        await status.delete()
+
+    except OperationCancelled:
+        if producer and not producer.done():
+            producer.cancel()
+            await asyncio.gather(producer, return_exceptions=True)
+        if process and process.returncode is None:
+            process.terminate()
+            await process.wait()
+        await safe_edit(status, "🛑 Streaming compression cancelled.")
+        await asyncio.sleep(3)
+        await status.delete()
+    except Exception as exc:
+        if producer and not producer.done():
+            producer.cancel()
+            await asyncio.gather(producer, return_exceptions=True)
+        if process and process.returncode is None:
+            process.terminate()
+            await process.wait()
+        await safe_edit(status, f"❌ Streaming compression failed: `{str(exc)[:300]}`")
+    finally:
+        clear(user_id)
+        shutil.rmtree(work_dir, ignore_errors=True)
