@@ -453,6 +453,8 @@ async def cmd_batch(client, msg: Message):
                 succeeded = await _download_and_send(
                     client, source, dest, sub, label=f"Message {mid}"
                 )
+                if is_cancelled(user_id):
+                    raise OperationCancelled("Batch cancelled")
                 if succeeded:
                     ok += 1
                 else:
@@ -468,6 +470,8 @@ async def cmd_batch(client, msg: Message):
         if i < total:
             await asyncio.sleep(1.5)
 
+      if is_cancelled(user_id):
+          raise OperationCancelled("Batch cancelled")
       await status.edit(
         f"**Batch completed**\n\n"
         f"**OK:** `{ok}`\n"
@@ -477,4 +481,4 @@ async def cmd_batch(client, msg: Message):
       await asyncio.sleep(15)
       await status.delete()
     except OperationCancelled:
-      await status.edit(f"🛑 **Batch cancelled**\\n\\n**OK:** `{ok}`\\n**Errors:** `{err}`\\n**Total:** `{total}`")
+      await status.edit(f"🛑 **Batch cancelled**\n\n**OK:** `{ok}`\\n**Errors:** `{err}`\\n**Total:** `{total}`")
