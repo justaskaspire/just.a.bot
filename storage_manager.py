@@ -10,9 +10,6 @@ from pyrogram import filters
 
 from bot import app
 from config import Config
-from utils.cancel_state import get_phase
-import utils.job_queue as job_queue
-from utils.job_queue import _format_jobs
 from utils.progress import fmt_bytes
 
 P = Config.CMD_PREFIX
@@ -51,36 +48,6 @@ def _snapshot():
     return disk, temp_bytes, temp_files, safe_free, health
 
 
-def _remove_temp_contents():
-    files = folders = freed = errors = 0
-    TEMP_DIR.mkdir(parents=True, exist_ok=True)
-    for item in TEMP_DIR.iterdir():
-        try:
-            if item.is_symlink() or item.is_file():
-                try:
-                    if not item.is_symlink():
-                        freed += item.stat().st_size
-                except OSError:
-                    pass
-                item.unlink()
-                files += 1
-            elif item.is_dir():
-                for root, dirs, names in os.walk(item, followlinks=False):
-                    dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
-                    for name in names:
-                        path = Path(root) / name
-                        try:
-                            if not path.is_symlink() and path.is_file():
-                                freed += path.stat().st_size
-                        except OSError:
-                            pass
-                shutil.rmtree(item)
-                folders += 1
-        except OSError:
-            errors += 1
-    return files, folders, freed, errors
-
-
 def _dashboard():
     disk, temp_bytes, temp_files, safe_free, health = _snapshot()
     return (
@@ -96,8 +63,7 @@ def _dashboard():
         f"Files: {temp_files}\n"
         f"Size: {fmt_bytes(temp_bytes)}\n\n"
         "⚠️ Filesystem figures may differ from the hosting provider's account quota.\n\n"
-        f"Commands: {P}storage check · {P}storage clean · "
-        f"{P}storage reserve · {P}storage jobs"
+        f"Command: {P}storage reserve"
     )
 
 
@@ -106,7 +72,7 @@ async def cmd_storage(client, msg):
     parts = (msg.text or "").split(maxsplit=1)
     action = parts[1].strip().lower() if len(parts) > 1 else "status"
 
-    if action in ("status", "check"):
+    if action == "status":
         try:
             await msg.edit(_dashboard())
         except (OSError, ValueError) as exc:
@@ -122,39 +88,6 @@ async def cmd_storage(client, msg):
         )
         return
 
-    if action == "jobs":
-        await msg.edit("📋 **Media jobs**\n\n" + _format_jobs())
-        return
-
-    if action == "clean":
-        # Check tracked operations, the running queue job, and waiting jobs.
-        active_phase = get_phase(client.me.id)
-        if active_phase or job_queue._active or job_queue._pending:
-            await msg.edit(
-                "⚠️ Cleanup blocked: a media job is running or waiting in the queue. "
-                "Wait until the queue is empty, then retry."
-            )
-            return
-        await msg.edit("🧹 Cleaning temporary files...")
-        # Recheck after the Telegram edit yields control to the event loop.
-        if get_phase(client.me.id) or job_queue._active or job_queue._pending:
-            await msg.edit("⚠️ Cleanup cancelled: a media job started. Wait until the queue is empty, then retry.")
-            return
-        try:
-            files, folders, freed, errors = _remove_temp_contents()
-            await msg.edit(
-                "🧹 **Temporary cleanup complete**\n\n"
-                f"Files removed: {files}\n"
-                f"Folders removed: {folders}\n"
-                f"Space freed: {fmt_bytes(freed)}\n"
-                f"Errors: {errors}\n\n"
-                "Scope: contents of temp/ only."
-            )
-        except OSError as exc:
-            await msg.edit(f"❌ Cleanup failed: {str(exc)[:200]}")
-        return
-
     await msg.edit(
-        f"Usage: {P}storage · {P}storage check · {P}storage clean · "
-        f"{P}storage reserve · {P}storage jobs"
+        f"Usage: {P}storage · {P}storage reserve"
     )
