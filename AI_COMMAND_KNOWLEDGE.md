@@ -138,8 +138,15 @@ Checks Telegram response latency.
 ### `.status`
 Displays container CPU/RAM information, app-directory footprint, temporary-folder usage, process information, uptime, and Python version. The host's complete disk-quota usage/free space may be unavailable from inside the container; do not claim the app-directory footprint is the full hosting quota usage.
 
+### `.storage [check|clean|reserve|jobs]`
+- `.storage` or `.storage check`: shows filesystem totals/free space, a 150 MiB monitoring reserve, temporary-folder size/file count, and a health label.
+- `.storage reserve`: explains the configured monitoring reserve.
+- `.storage jobs`: shows the media queue and recent jobs.
+- `.storage clean`: removes all contents of `temp/`, but refuses while a tracked operation or queued job is running/waiting. This is destructive cleanup.
+- Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
+
 ### `.clear_storage`
-Deletes items inside the bot's `temp/` directory when no tracked operation is active. It is a destructive cleanup operation; users should understand that temporary files in that directory are removed.
+Legacy cleanup command. Deletes items inside the bot's `temp/` directory when no tracked operation is active. It is a destructive cleanup operation; users should understand that temporary files in that directory are removed.
 
 ### `.del`
 - Reply to a message and send `.del` to delete the replied-to message.
@@ -182,7 +189,7 @@ AI chat and assistant knowledge.
 Shows the user-facing command list and bot version.
 
 The current help text lists 29 command names when aliases are counted separately:
-`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `queue`, `jobs`, `pausequeue`, `startjobs`, `resumequeue`, `clearqueue`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
+`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `queue`, `jobs`, `pausequeue`, `startjobs`, `resumequeue`, `clearqueue`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
 Aliases: `queue`/`jobs` and `startjobs`/`resumequeue`.
 
 ## Accuracy rules for JustaBot AI
