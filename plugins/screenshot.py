@@ -213,12 +213,19 @@ async def cmd_screenshot(client, msg: Message):
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            try:
-                _, stderr = await asyncio.wait_for(process.communicate(), timeout=45)
-            except asyncio.TimeoutError:
-                process.kill()
-                await process.wait()
-                raise RuntimeError(f"FFmpeg timed out extracting frame {index}.")
+            communicate_task = asyncio.create_task(process.communicate())
+            deadline = time.monotonic() + 45
+            while not communicate_task.done():
+                if is_cancelled(user_id):
+                    process.kill()
+                    await communicate_task
+                    raise OperationCancelled()
+                if time.monotonic() >= deadline:
+                    process.kill()
+                    await communicate_task
+                    raise RuntimeError(f"FFmpeg timed out extracting frame {index}.")
+                await asyncio.wait({communicate_task}, timeout=0.5)
+            _, stderr = communicate_task.result()
             if process.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
                 detail = stderr.decode(errors="replace").strip()[-250:]
                 raise RuntimeError(
