@@ -1,4 +1,4 @@
-"""Single-worker FIFO jobs for resource-heavy media commands."""
+"""Single-worker FIFO job scheduler for resource-heavy media commands."""
 import asyncio
 import itertools
 from collections import deque
@@ -51,10 +51,10 @@ async def _ensure_worker():
     global _worker_task
     async with _worker_lock:
         if _worker_task is None or _worker_task.done():
-            _worker_task = asyncio.create_task(_worker(), name="media-job-jobs")
+            _worker_task = asyncio.create_task(_worker(), name="media-job-worker")
 
 
-def jobs_job(label):
+def queue_job(label):
     def decorate(handler):
         @wraps(handler)
         async def wrapped(client, msg: Message):
@@ -62,7 +62,7 @@ def jobs_job(label):
                 await msg.reply_text(f"Jobs list is full ({_MAX_PENDING} waiting jobs). Try again later.")
                 return
             job = {"id": next(_ids), "label": label, "handler": handler,
-                   "client": client, "message": msg, "status": "jobsd"}
+                   "client": client, "message": msg, "status": "queued"}
             _pending.append(job)
             position = len(_pending) + (1 if _active else 0)
             await msg.reply_text(
@@ -104,7 +104,7 @@ def _format_jobs():
 
 @app.on_message(filters.me & filters.command("jobs", prefixes=P))
 async def jobs_status(_, msg: Message):
-    await msg.edit("📋 Media job jobs\n\n" + _format_jobs())
+    await msg.edit("📋 Media jobs\n\n" + _format_jobs())
 
 
 @app.on_message(filters.me & filters.command("pausejobs", prefixes=P))
@@ -135,7 +135,7 @@ async def clear_jobs(_, msg: Message):
 
 
 @app.on_message(filters.me & filters.command("canceljob", prefixes=P))
-async def cancel_jobsd_job(_, msg: Message):
+async def cancel_queued_job(_, msg: Message):
     parts = (msg.text or "").split(maxsplit=1)
     if len(parts) != 2 or not parts[1].isdigit():
         await msg.edit(f"Usage: {P}canceljob <job_id>")
