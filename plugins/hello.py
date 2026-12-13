@@ -40,9 +40,9 @@ HELP_TEXT = """
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
 🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress.
-🟠 <code>{p}queue</code> / <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
+🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
 🟠 <code>{p}pausequeue</code> — Finish the current job, then pause the queue.
-🟠 <code>{p}startjobs</code> — Start or resume paused queued jobs. (Alias: <code>{p}resumequeue</code>)
+🟠 <code>{p}startjobs</code> — Start or resume paused queued jobs.
 🟠 <code>{p}clearqueue</code> — Remove all waiting jobs (does not stop the running job).
 🟠 <code>{p}canceljob ID</code> — Cancel one waiting job, e.g. <code>{p}canceljob 2</code>.
 🟠 <code>{p}cut</code> — Extract a video section using start and end times.
@@ -50,7 +50,8 @@ HELP_TEXT = """
 🟠 <code>{p}screenshot</code> — Capture frames from a video at intervals or specific timestamps.
 🟠 <code>{p}extractaudio</code> — Extract audio from videos in MP3, M4A, WAV, AAC or FLAC.
 
-🟢 <code>{p}storage</code> — Inspect storage, clean temporary files and view queued jobs.
+🟢 <code>{p}storage</code> — Inspect disk usage and temporary storage.
+🟢 <code>{p}storage reserve</code> — Show the configured storage safety reserve.
 
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
