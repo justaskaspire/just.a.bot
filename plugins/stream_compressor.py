@@ -137,6 +137,8 @@ async def cmd_streamcompress(client, msg: Message):
                     progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
                     elapsed = time.monotonic() - started
                     out_size = output_path.stat().st_size if output_path.exists() else 0
+                    if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
+                        raise RuntimeError("Storage safety reserve reached during encoding.")
                     await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
 
         await producer
