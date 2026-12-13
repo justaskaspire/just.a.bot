@@ -173,8 +173,10 @@ async def cmd_cut(client, msg: Message):
             source,
             file_name=str(input_path),
             progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Download", "Original video", user_id),
+            progress_args=(status, time.time(), [0.0], "Download", "Original video", user_id, client),
         )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded video.")
         input_path = Path(downloaded)
@@ -258,7 +260,7 @@ async def cmd_cut(client, msg: Message):
             f"Range: {_time_label(start)} → {_time_label(end)}"
         )
         original_name = safe_filename(Path(media.get("name") or "video").stem)
-        await client.send_video(
+        sent = await client.send_video(
             dest,
             str(output_path),
             file_name=f"{original_name}_cut.mp4",
@@ -271,8 +273,12 @@ async def cmd_cut(client, msg: Message):
             ),
             supports_streaming=True,
             progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Upload", "Cut video", user_id),
+            progress_args=(status, time.time(), [0.0], "Upload", "Cut video", user_id, client),
         )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
+        if sent is None:
+            raise RuntimeError("Telegram did not complete the upload.")
         await status.delete()
 
     except OperationCancelled:
