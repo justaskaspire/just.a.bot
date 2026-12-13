@@ -217,7 +217,14 @@ async def cmd_cut(client, msg: Message):
 
         last_edit = 0.0
         while True:
-            line = await process.stdout.readline()
+            try:
+                line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
+            except asyncio.TimeoutError:
+                if is_cancelled(user_id):
+                    process.terminate()
+                    await process.wait()
+                    raise OperationCancelled()
+                continue
             if not line:
                 break
             if is_cancelled(user_id):
