@@ -20,7 +20,7 @@ from plugins.ffprobe import *
 from plugins.social_downloader import *
 from plugins.ai import *
 from plugins.ai_manager_controls import *
-from utils.job_queue import *
+from utils.job_jobs import *
 from storage_manager import *
 
 P = Config.CMD_PREFIX
@@ -41,9 +41,9 @@ HELP_TEXT = """
 
 🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress.
 🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
-🟠 <code>{p}pausequeue</code> — Finish the current job, then pause the queue.
-🟠 <code>{p}startjobs</code> — Start or resume paused queued jobs.
-🟠 <code>{p}clearqueue</code> — Remove all waiting jobs (does not stop the running job).
+🟠 <code>{p}pausejobs</code> — Finish the current job, then pause jobs.
+🟠 <code>{p}startjobs</code> — Start or resume paused waiting jobs.
+🟠 <code>{p}clearjobs</code> — Remove all waiting jobs (does not stop the running job).
 🟠 <code>{p}canceljob ID</code> — Cancel one waiting job, e.g. <code>{p}canceljob 2</code>.
 🟠 <code>{p}cut</code> — Extract a video section using start and end times.
 🟠 <code>{p}split</code> — Split a video into clips of a specified duration.
@@ -61,7 +61,7 @@ HELP_TEXT = """
 ⚪ <code>{p}status</code> — Display a one-time bot and system status report.
 ⚪ <code>{p}id</code> — Retrieve Telegram user, chat and message IDs.
 ⚪ <code>{p}del</code> — Delete replied-to messages or message ranges.
-⚪ <code>{p}cancel</code> — Cancel only the running job and pause the remaining queue.
+⚪ <code>{p}cancel</code> — Cancel only the running job and pause the remaining jobs.
 """.strip()
 
 
