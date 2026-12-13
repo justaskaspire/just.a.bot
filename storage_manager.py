@@ -136,6 +136,10 @@ async def cmd_storage(client, msg):
             )
             return
         await msg.edit("🧹 Cleaning temporary files...")
+        # Recheck after the Telegram edit yields control to the event loop.
+        if get_phase(client.me.id) or job_queue._active or job_queue._pending:
+            await msg.edit("⚠️ Cleanup cancelled: a media job started. Wait until the queue is empty, then retry.")
+            return
         try:
             files, folders, freed, errors = _remove_temp_contents()
             await msg.edit(
