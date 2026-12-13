@@ -147,14 +147,64 @@ async def cmd_streamcompress(client, msg: Message):
                         raise RuntimeError("Storage safety reserve reached during encoding.")
                     await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
 
+        # FFmpeg may reject MP4 streams that need random access. In that case,
+        # retry from a temporary seekable file, but only when disk headroom is known.
+        producer_error = None
         if not producer.done():
             producer.cancel()
-            await asyncio.gather(producer, return_exceptions=True)
-            raise RuntimeError("FFmpeg stopped before Telegram finished streaming the input.")
-        await producer
+        producer_result = await asyncio.gather(producer, return_exceptions=True)
+        if producer_result and isinstance(producer_result[0], BaseException):
+            producer_error = producer_result[0]
         return_code = await process.wait()
-        if return_code != 0:
-            raise RuntimeError("FFmpeg could not process this streamed input. Some MP4 files require a seekable input.")
+
+        if return_code != 0 or producer_error:
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if not total:
+                raise RuntimeError(
+                    "This MP4 needs a seekable input, but its size is unknown; "
+                    "cannot safely reserve disk for the fallback."
+                )
+            free_disk = psutil.disk_usage(str(TEMP)).free
+            required_free = total + RESERVE_BYTES + 50 * 1024 * 1024
+            if free_disk < required_free:
+                raise RuntimeError(
+                    "This MP4 needs a seekable input, but there is not enough disk "
+                    f"for a safe fallback. Need about {fmt_bytes(required_free)} free."
+                )
+
+            await safe_edit(
+                status,
+                "🔁 This MP4 needs a seekable input. Downloading a temporary copy "
+                "and retrying with FFmpeg..."
+            )
+            input_path = work_dir / "seekable-input.mp4"
+            output_path.unlink(missing_ok=True)
+            set_phase(user_id, "downloading")
+            downloaded_path = await client.download_media(source, file_name=str(input_path))
+            if not downloaded_path or not input_path.exists() or input_path.stat().st_size == 0:
+                raise RuntimeError("Could not download a temporary seekable input.")
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+
+            fallback_args = list(args)
+            fallback_args[fallback_args.index("pipe:0")] = str(input_path)
+            set_phase(user_id, "compressing")
+            process = await asyncio.create_subprocess_exec(
+                *fallback_args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            fallback_stdout, fallback_stderr = await process.communicate()
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if process.returncode != 0:
+                detail = fallback_stderr.decode(errors="replace").strip()
+                raise RuntimeError(
+                    "FFmpeg could not process this MP4 even with a seekable input"
+                    + (f": {detail[:220]}" if detail else ".")
+                )
+            downloaded = input_path.stat().st_size
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg produced no output.")
         if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
