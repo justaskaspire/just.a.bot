@@ -196,7 +196,7 @@ async def cmd_streamcompress(client, msg: Message):
             process = await asyncio.create_subprocess_exec(
                 *fallback_args,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
             )
             fallback_stderr = b""
             while True:
