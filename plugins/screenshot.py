@@ -170,8 +170,10 @@ async def cmd_screenshot(client, msg: Message):
             source,
             file_name=str(input_path),
             progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Download", "Video", user_id),
+            progress_args=(status, time.time(), [0.0], "Download", "Video", user_id, client),
         )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded video.")
         input_path = Path(downloaded)
@@ -240,10 +242,16 @@ async def cmd_screenshot(client, msg: Message):
         await status.edit(f"⬆️ Uploading {len(images)} screenshot(s) to Telegram...")
 
         if len(images) == 1:
-            await client.send_photo(
+            sent = await client.send_photo(
                 dest, str(images[0]),
                 caption=f"📸 Screenshot at {timestamps[0]:.2f}s",
+                progress=progress_cb,
+                progress_args=(status, time.time(), [0.0], "Upload", "Screenshot 1/1", user_id, client),
             )
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if sent is None:
+                raise RuntimeError("Telegram did not complete the screenshot upload.")
         else:
             # Telegram media groups accept at most 10 items each.
             for offset in range(0, len(images), 10):
@@ -252,17 +260,18 @@ async def cmd_screenshot(client, msg: Message):
                 batch = images[offset:offset + 10]
                 batch_start = offset + 1
                 batch_end = offset + len(batch)
-                media_group = [
-                    InputMediaPhoto(
-                        str(path),
-                        caption=(
-                            f"📸 Screenshots {batch_start}–{batch_end} of {len(images)}"
-                            if index == 0 else ""
-                        ),
+                for index, path in enumerate(batch, batch_start):
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    sent = await client.send_photo(
+                        dest, str(path), caption=f"📸 Screenshot {index}/{len(images)}",
+                        progress=progress_cb,
+                        progress_args=(status, time.time(), [0.0], "Upload", f"Screenshot {index}/{len(images)}", user_id, client),
                     )
-                    for index, path in enumerate(batch)
-                ]
-                await client.send_media_group(dest, media_group)
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    if sent is None:
+                        raise RuntimeError("Telegram did not complete a screenshot upload.")
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
         await asyncio.sleep(4)
