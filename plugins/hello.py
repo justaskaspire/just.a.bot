@@ -10,6 +10,7 @@ from plugins.downloader import *
 from plugins.Forward import *
 from plugins.tools import *
 from plugins.compressor import *
+from plugins.stream_compressor import *
 from plugins.audio_extractor import *
 from plugins.splitter import *
 from plugins.screenshot import *
@@ -39,8 +40,7 @@ HELP_TEXT = """
 🟣 <code>{p}size</code> — Display the file size in MB.
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
-🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress.
-🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
+🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress (unchanged).\n🟠 <code>{p}streamcompress</code> — Stream Telegram video into FFmpeg to avoid saving the original input file locally.\n🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
 🟠 <code>{p}pausejobs</code> — Finish the current job, then pause jobs.
 🟠 <code>{p}startjobs</code> — Start or resume paused waiting jobs.
 🟠 <code>{p}clearjobs</code> — Remove all waiting jobs (does not stop the running job).
