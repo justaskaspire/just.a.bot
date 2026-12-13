@@ -356,7 +356,8 @@ async def cmd_search(client, msg: Message):
         if not target_chat:
             title += f"\n<i>Global scan: up to {GLOBAL_DIALOG_LIMIT} recent dialogs</i>"
         title += "\n\n"
-        footer = f"\n\nUse <code>{P}search page:{page + 1} {escape(raw[1])}</code> for next page."
+        next_query = re.sub(r"(?<!\S)page:\d+(?!\S)", "", raw[1]).strip()
+        footer = f"\n\nUse <code>{P}search page:{page + 1} {escape(next_query)}</code> for next page."
         await msg.edit(title + "\n\n".join(blocks) + footer,
                        disable_web_page_preview=True)
     except ValueError as exc:
