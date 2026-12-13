@@ -43,6 +43,7 @@ MEDIA_FILTERS = {
 
 
 def _connect():
+    # A plain SQLite table keeps this lightweight on small hosting plans.
     db = sqlite3.connect(str(DB_PATH), timeout=15)
     db.row_factory = sqlite3.Row
     db.execute(
@@ -67,39 +68,6 @@ def _connect():
             updated_at TEXT
         )"""
     )
-    try:
-        db.execute(
-            """CREATE VIRTUAL TABLE IF NOT EXISTS message_fts
-               USING fts5(body, chat_title, sender_name,
-                          content='indexed_messages',
-                          content_rowid='rowid')"""
-        )
-        db.execute(
-            """CREATE TRIGGER IF NOT EXISTS indexed_messages_ai
-               AFTER INSERT ON indexed_messages BEGIN
-                 INSERT INTO message_fts(rowid, body, chat_title, sender_name)
-                 VALUES (new.rowid, new.body, new.chat_title, new.sender_name);
-               END"""
-        )
-        db.execute(
-            """CREATE TRIGGER IF NOT EXISTS indexed_messages_ad
-               AFTER DELETE ON indexed_messages BEGIN
-                 INSERT INTO message_fts(message_fts, rowid, body, chat_title, sender_name)
-                 VALUES ('delete', old.rowid, old.body, old.chat_title, old.sender_name);
-               END"""
-        )
-        db.execute(
-            """CREATE TRIGGER IF NOT EXISTS indexed_messages_au
-               AFTER UPDATE ON indexed_messages BEGIN
-                 INSERT INTO message_fts(message_fts, rowid, body, chat_title, sender_name)
-                 VALUES ('delete', old.rowid, old.body, old.chat_title, old.sender_name);
-                 INSERT INTO message_fts(rowid, body, chat_title, sender_name)
-                 VALUES (new.rowid, new.body, new.chat_title, new.sender_name);
-               END"""
-        )
-    except sqlite3.OperationalError:
-        # SQLite builds without FTS5 still retain a functional LIKE-based index.
-        pass
     return db
 
 
@@ -256,8 +224,9 @@ def _indexed_search(query, chat_id=None, media_type=None, after=None, before=Non
             where.append("message_date<=?")
             params.append(before.isoformat())
         if query:
-            where.append("body LIKE ?")
-            params.append("%" + query.replace("%", "\\%").replace("_", "\\_") + "%")
+            # Literal substring matching; user-provided % and _ are not wildcards.
+            where.append("instr(lower(body), lower(?)) > 0")
+            params.append(query)
         sql = "SELECT * FROM indexed_messages"
         if where:
             sql += " WHERE " + " AND ".join(where)
