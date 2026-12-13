@@ -87,7 +87,7 @@ async def cmd_streamcompress(client, msg: Message):
     producer = None
     downloaded = 0
     started = time.monotonic()
-    duration = float(media.get("duration") or 0)
+    duration = float(getattr(source.video, "duration", 0) if source.video else getattr(source.video_note, "duration", 0) if source.video_note else getattr(source.animation, "duration", 0) if source.animation else 0)
 
     try:
         start_phase(user_id, "downloading")
@@ -103,19 +103,25 @@ async def cmd_streamcompress(client, msg: Message):
         ]
         process = await asyncio.create_subprocess_exec(
             *args, stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
 
         async def feed_telegram_stream():
             nonlocal downloaded
-            async for chunk in client.stream_media(source):
-                if is_cancelled(user_id):
-                    raise OperationCancelled()
-                process.stdin.write(chunk)
-                await process.stdin.drain()
-                downloaded += len(chunk)
-            process.stdin.close()
-            await process.stdin.wait_closed()
+            try:
+                async for chunk in client.stream_media(source):
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    process.stdin.write(chunk)
+                    await process.stdin.drain()
+                    downloaded += len(chunk)
+            finally:
+                if process.stdin and not process.stdin.is_closing():
+                    process.stdin.close()
+                    try:
+                        await process.stdin.wait_closed()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
 
         producer = asyncio.create_task(feed_telegram_stream())
         set_phase(user_id, "compressing")
@@ -141,12 +147,14 @@ async def cmd_streamcompress(client, msg: Message):
                         raise RuntimeError("Storage safety reserve reached during encoding.")
                     await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
 
+        if not producer.done():
+            producer.cancel()
+            await asyncio.gather(producer, return_exceptions=True)
+            raise RuntimeError("FFmpeg stopped before Telegram finished streaming the input.")
         await producer
         return_code = await process.wait()
         if return_code != 0:
-            stderr = await process.stderr.read()
-            detail = stderr.decode(errors="replace").strip()[-350:]
-            raise RuntimeError(detail or "FFmpeg could not process the streamed input. Some MP4 files require a seekable input.")
+            raise RuntimeError("FFmpeg could not process this streamed input. Some MP4 files require a seekable input.")
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg produced no output.")
         if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
