@@ -182,7 +182,11 @@ def _parse_search(raw):
 
 def _parse_date(value, label):
     try:
-        return datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        parsed = datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        # "before:YYYY-MM-DD" includes the full specified day.
+        if label == "before":
+            parsed = parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
+        return parsed
     except ValueError:
         raise ValueError(f"{label} must use YYYY-MM-DD.")
 
@@ -311,7 +315,10 @@ async def cmd_search(client, msg: Message):
             media_filter = getattr(enums.MessagesFilter, enum_name, None)
             if media_filter is None:
                 raise ValueError(f"This Pyrogram build does not support the '{media_name}' filter.")
-        target_chat = await client.get_chat(opts["in"]) if opts.get("in") else None
+        target_value = opts.get("in")
+        if target_value and target_value.lower().replace("_", " ") in {"saved", "saved messages", "me", "self"}:
+            target_value = "me"
+        target_chat = await client.get_chat(target_value) if target_value else None
         from_user = opts.get("from")
         await msg.edit("🔎 Searching Telegram…")
         found = []
@@ -333,9 +340,17 @@ async def cmd_search(client, msg: Message):
                     break
                 await asyncio.sleep(0.08)
         # Local index supplements Telegram's live results; it never indexes automatically.
-        rows = _indexed_search(query, target_chat.id if target_chat else None,
-                               media_name.lower() if media_name else None, after, before,
-                               limit=PAGE_SIZE * page)
+        indexed_media_type = None
+        if media_name:
+            indexed_media_type = {
+                "file": "document", "gif": "animation", "music": "audio"
+            }.get(media_name.lower(), media_name.lower())
+        # Do not merge local results when a sender or URL filter is requested:
+        # the compact index does not retain all Telegram sender/link entities.
+        rows = [] if (from_user or indexed_media_type == "url") else _indexed_search(
+            query, target_chat.id if target_chat else None,
+            indexed_media_type, after, before, limit=PAGE_SIZE * page
+        )
         indexed_ids = {(row["chat_id"], row["message_id"]) for row in rows}
         seen = set()
         merged = []
@@ -454,7 +469,8 @@ async def cmd_index(client, msg: Message):
             await msg.edit(f"Usage: <code>{P}index remove @chat</code>")
             return
         try:
-            chat = await client.get_chat(parts[2])
+            target = "me" if parts[2].lower() in {"saved", "saved_messages", "me", "self"} else parts[2]
+            chat = await client.get_chat(target)
             db = _connect()
             try:
                 db.execute("DELETE FROM indexed_messages WHERE chat_id=?", (chat.id,))
@@ -468,6 +484,8 @@ async def cmd_index(client, msg: Message):
         return
     if action != "help" and len(parts) >= 2:
         target = parts[1]
+        if target.lower() in {"saved", "saved_messages", "me", "self"}:
+            target = "me"
         try:
             limit = int(parts[2]) if len(parts) > 2 else INDEX_DEFAULT_LIMIT
             if not 1 <= limit <= INDEX_MAX_LIMIT:
