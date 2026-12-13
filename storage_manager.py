@@ -1,4 +1,4 @@
-"""Storage dashboard and safe temporary-file cleanup.
+"""Storage dashboard and temporary-storage reporting.
 
 Independent from the existing .compress implementation.
 """
