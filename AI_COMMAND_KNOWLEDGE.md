@@ -22,7 +22,7 @@ Downloads supported media from YouTube, Instagram, or TikTok.
 - Add `photo` for photo downloads; photo mode supports Instagram and TikTok.
 - Instagram post URLs using `/p/` automatically try photo extraction.
 - Instagram/TikTok photo sets are limited to 10 photos and 140 MB total by the current implementation.
-- This command is jobsd.
+- This command is handled by the jobs manager.
 
 Examples: `.dl https://...`, `.dl https://... audio`, `.dl https://... photo`.
 
@@ -39,7 +39,7 @@ Downloads a range of Telegram messages beginning at the message ID in the URL an
 - Example: `.batch https://t.me/channel/100 120`
 - Maximum 500 messages per request.
 - End ID must be greater than or equal to the starting ID.
-- This command is jobsd and requires access to the source chat.
+- This command is handled by the jobs manager and requires access to the source chat.
 
 ### `.ren <telegram_url> [end_message_id]`
 Forwards messages from a Telegram message URL without citing the original source.
@@ -104,14 +104,14 @@ Reply to a video.
 
 ## Jobs and job controls
 
-### ``.jobs``
+### `.jobs`
 Shows the currently running job, waiting jobs, jobs pause state, and recent job results.
 
 ### `.pausejobs`
-Lets the currently running job finish, then pauses the jobs. Waiting jobs remain jobsd.
+Lets the currently running job finish, then pauses the jobs. Waiting jobs remain waiting.
 
 ### `.startjobs`
-Resumes a paused jobs and continues waiting jobs in their original order.
+Resumes paused jobs and continues waiting jobs in their original order.
 
 ### `.clearjobs`
 Removes all waiting jobs. It does not interrupt the currently running job.
@@ -138,11 +138,11 @@ Checks Telegram response latency.
 ### `.status`
 Displays container CPU/RAM information, app-directory footprint, temporary-folder usage, process information, uptime, and Python version. The host's complete disk-quota usage/free space may be unavailable from inside the container; do not claim the app-directory footprint is the full hosting quota usage.
 
-### `.storage [check|clean|reserve|jobs]`
+### `.storage [reserve]`
 - `.storage`: shows filesystem totals/free space, a 150 MiB monitoring reserve, temporary-folder size/file count, and a health label.
 - `.storage reserve`: explains the configured monitoring reserve.
-- removed: shows the media jobs and recent jobs.
-- removed: removes all contents of `temp/`, but refuses while a tracked operation or jobsd job is running/waiting. This is destructive cleanup.
+- The old `.storage jobs` subcommand has been removed; use `.jobs` instead.
+- The old `.storage clean` subcommand has been removed; use `.clear_storage` for temporary-file cleanup.
 - Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
 
 ### `.clear_storage`
@@ -188,9 +188,9 @@ AI chat and assistant knowledge.
 ### `.help`
 Shows the user-facing command list and bot version.
 
-The current help text lists 29 command names when aliases are counted separately:
-`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `jobs`, `jobs`, `pausejobs`, `startjobs`, `resumejobs`, `clearjobs`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
-Aliases: `jobs`/`jobs` and `startjobs`/`resumejobs`.
+The current help text lists these command names:
+`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `jobs`, `pausejobs`, `startjobs`, `clearjobs`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
+No queue-related aliases remain.
 
 ## Accuracy rules for JustaBot AI
 
