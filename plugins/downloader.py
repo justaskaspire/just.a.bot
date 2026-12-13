@@ -38,6 +38,33 @@ from utils.cancel_state import (
 logger = logging.getLogger(__name__)
 
 
+def _log_unrecognized_media(msg: Message) -> None:
+    """Log media structure without recording message text, captions, or file contents."""
+    raw_media = getattr(msg, "media", None)
+    entities = getattr(msg, "caption_entities", None) or []
+    flags = {
+        "document": bool(getattr(msg, "document", None)),
+        "video": bool(getattr(msg, "video", None)),
+        "audio": bool(getattr(msg, "audio", None)),
+        "photo": bool(getattr(msg, "photo", None)),
+        "voice": bool(getattr(msg, "voice", None)),
+        "video_note": bool(getattr(msg, "video_note", None)),
+        "animation": bool(getattr(msg, "animation", None)),
+        "sticker": bool(getattr(msg, "sticker", None)),
+    }
+    logger.warning(
+        "get: unrecognized media; chat_id=%s message_id=%s "
+        "message_type=%s media_type=%s media_group=%s flags=%s caption_entity_types=%s",
+        getattr(getattr(msg, "chat", None), "id", None),
+        getattr(msg, "id", None),
+        type(msg).__name__,
+        type(raw_media).__name__ if raw_media is not None else None,
+        bool(getattr(msg, "media_group_id", None)),
+        flags,
+        [type(entity).__name__ for entity in entities],
+    )
+
+
 P      = Config.CMD_PREFIX
 TEMP   = Path("temp")
 MAX_B  = Config.MAX_DL_BYTES
@@ -171,6 +198,7 @@ async def _download_and_send(client, source_msg: Message,
 
     # ── Text-only message ────────────────────────────────────────────────────
     if not media:
+        _log_unrecognized_media(source_msg)
         text = source_msg.text or source_msg.caption or "(no content)"
         prefix = f"📝 **{label}**\n\n" if label else "📝 "
         await status_msg.edit(prefix + text)
