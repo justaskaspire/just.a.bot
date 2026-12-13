@@ -112,12 +112,9 @@ async def _send_media(client, chat_id: int, path: str,
 
     cap = {"caption": caption} if caption else {}
     
-    # Añadir duración al caption si existe
-    caption_video = custom_name or caption or ""
-
     if media_type == "video":
         return await client.send_video(
-            chat_id, path, caption=caption_video,
+            chat_id, path, caption=caption or "",
             file_name=file_name, **prog_args()
         )
 
@@ -233,6 +230,9 @@ async def _download_and_send(client, source_msg: Message,
         dl_path   = Path(downloaded)
         file_size = dl_path.stat().st_size
         caption   = source_msg.caption or ""
+        # Preserve the original caption unless a custom video filename was supplied.
+        if custom_name and media["type"] == "video":
+            caption = fname
         
         set_phase(user_id, "uploading")
         await status_msg.edit(
