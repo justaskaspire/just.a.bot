@@ -23,7 +23,7 @@ from pyrogram.errors import FloodWait, ChannelPrivate, PeerIdInvalid, RPCError
 from pyrogram.types import Message
 
 from bot import app
-from utils.job_queue import queue_job
+from utils.jobs import jobs_job
 from config import Config
 from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar, fmt_speed
 from utils.helpers import (
@@ -299,7 +299,7 @@ async def _download_and_send(client, source_msg: Message,
 # .get
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.me & filters.command("get", prefixes=P))
-@queue_job("Telegram download")
+@jobs_job("Telegram download")
 async def cmd_get(client, msg: Message):
     await msg.delete()
 
@@ -390,7 +390,7 @@ async def cmd_get(client, msg: Message):
 # .batch <url> <end_msg_id>
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.me & filters.command("batch", prefixes=P))
-@queue_job("Telegram batch download")
+@jobs_job("Telegram batch download")
 async def cmd_batch(client, msg: Message):
     await msg.delete()
     dest = msg.chat.id
