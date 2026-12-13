@@ -32,7 +32,7 @@ Downloads media from a replied-to Telegram message, or from a Telegram message U
 - Download from a URL: `.get https://t.me/channel/message_id`
 - Optional custom filename: `.get https://t.me/channel/message_id filename.mp4`
 - Optional custom filename when replying: reply and send `.get filename.mp4`.
-- This command is jobsd. Telegram must allow the account to access the source message.
+- This command is queued. Telegram must allow the account to access the source message.
 
 ### `.batch <telegram_url> <end_message_id>`
 Downloads a range of Telegram messages beginning at the message ID in the URL and ending at the supplied ID.
@@ -68,7 +68,7 @@ Reply to a video with `.compress`.
 - Current encode settings: 640x360 output canvas, 23 FPS, H.264/libx264, CRF 26, AAC audio at 60 kbps.
 - Uses a single FFmpeg encoding pass and reports progress.
 - Requires FFmpeg and FFprobe, sufficient temporary disk space, and a supported video.
-- This command is jobsd and can be cancelled with `.cancel`.
+- This command is queued and can be cancelled with `.cancel`.
 
 ### `.split <minutes>`
 Reply to a video with a clip duration in minutes.
@@ -77,7 +77,7 @@ Reply to a video with a clip duration in minutes.
 - Produces MP4 clips using FFmpeg stream copy (no re-encoding), so it does not intentionally reduce source quality.
 - Segment boundaries follow keyframes and may differ slightly from exact requested timestamps.
 - Requires FFmpeg and FFprobe and enough temporary disk space.
-- This command is jobsd and can be cancelled with `.cancel`.
+- This command is queued and can be cancelled with `.cancel`.
 
 ### `.cut <start> <end>`
 Reply to a video and specify the start and end timestamps.
@@ -85,14 +85,14 @@ Reply to a video and specify the start and end timestamps.
 - Examples: `.cut 10 45`, `.cut 01:20 02:30`, `.cut 00:01:20 00:02:30`.
 - End must be later than start.
 - Uses fast stream copy (no re-encoding); cut points may shift to nearby keyframes.
-- This command is jobsd and can be cancelled with `.cancel`.
+- This command is queued and can be cancelled with `.cancel`.
 
 ### `.screenshot [count|HH:MM:SS]`
 Reply to a video.
 - No argument: capture one screenshot.
 - Allowed count values: 1, 5, 10, 15, or 20.
 - Alternatively provide one timestamp, e.g. `.screenshot 00:00:15`.
-- This command is jobsd and can be cancelled with `.cancel`.
+- This command is queued and can be cancelled with `.cancel`.
 
 ### `.extractaudio [format]`
 Reply to a video.
@@ -100,7 +100,7 @@ Reply to a video.
 - Default format is MP3.
 - Examples: `.extractaudio`, `.extractaudio m4a`, `.extractaudio flac`.
 - Requires FFmpeg and FFprobe, sufficient disk space, and a video with an audio track.
-- This command is jobsd and can be cancelled with `.cancel`.
+- This command is queued and can be cancelled with `.cancel`.
 
 ## Jobs and job controls
 
@@ -190,7 +190,7 @@ Shows the user-facing command list and bot version.
 
 The current help text lists these command names:
 `dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `jobs`, `pausejobs`, `startjobs`, `clearjobs`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
-No queue-related aliases remain.
+No legacy command aliases remain.
 
 ## Accuracy rules for JustaBot AI
 
