@@ -2,7 +2,7 @@
 import time
 import logging
 import psutil
-from utils.cancel_state import is_cancelled, OperationCancelled   
+from utils.cancel_state import is_cancelled   
 
 FILLED = "█"
 EMPTY  = "░"
@@ -107,10 +107,13 @@ async def progress_cb(current: int, total: int,
                       status_msg, t0: float, last_edit: list,
                       op: str = "Download",
                       fname: str = "",
-                      user_id: int = 0 ) -> None:
-    # Cancelled 
+                      user_id: int = 0, client=None) -> None:
+    # Pyrogram requires stop_transmission() to be called from inside its
+    # progress callback. Raising here turns a normal cancellation into an error.
     if user_id and is_cancelled(user_id):
-        raise OperationCancelled("progress cancelled")
+        if client is not None:
+            client.stop_transmission()
+        return
      
     now = time.time()
     if current < total and (now - last_edit[0]) < 7.0:
