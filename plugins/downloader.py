@@ -87,10 +87,18 @@ def _log_media_group_items(group, chat_id: int, requested_message_id: int) -> No
             "animation": bool(getattr(item, "animation", None)),
             "sticker": bool(getattr(item, "sticker", None)),
         }
+        # Record attribute names only; never log message text, captions, or values.
+        try:
+            object_fields = sorted(vars(item).keys())
+        except TypeError:
+            object_fields = []
+        chat = getattr(item, "chat", None)
         logger.warning(
             "get: album item structure; chat_id=%s requested_message_id=%s "
             "item_index=%s item_message_id=%s item_type=%s empty=%s service=%s "
-            "media_type=%s media_group=%s flags=%s",
+            "media_type=%s media_group=%s protected=%s chat_type=%s "
+            "from_user_present=%s sender_chat_present=%s forwarded=%s "
+            "reply_to_present=%s object_fields=%s flags=%s",
             chat_id,
             requested_message_id,
             index,
@@ -100,6 +108,17 @@ def _log_media_group_items(group, chat_id: int, requested_message_id: int) -> No
             bool(getattr(item, "service", None)),
             type(raw_media).__name__ if raw_media is not None else None,
             bool(getattr(item, "media_group_id", None)),
+            bool(getattr(item, "has_protected_content", False)),
+            getattr(chat, "type", None),
+            bool(getattr(item, "from_user", None)),
+            bool(getattr(item, "sender_chat", None)),
+            bool(
+                getattr(item, "forward_from_chat", None)
+                or getattr(item, "forward_from_message_id", None)
+                or getattr(item, "forward_date", None)
+            ),
+            bool(getattr(item, "reply_to_message_id", None)),
+            object_fields,
             flags,
         )
 
