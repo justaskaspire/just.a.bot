@@ -20,6 +20,8 @@ import psutil
 from pyrogram import filters
 from pyrogram.types import InputMediaPhoto, Message
 from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadError
+from utils.cancel_state import OperationCancelled, is_cancelled, start_phase
 
 from bot import app
 from utils.jobs import jobs_job
@@ -151,6 +153,8 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
 
 def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
     def hook(data):
+        if state.get("cancelled"):
+            raise DownloadError("Download cancelled by user.")
         state["status"] = data.get("status", state.get("status", "downloading"))
         state["downloaded"] = int(data.get("downloaded_bytes") or 0)
         state["total"] = int(data.get("total_bytes") or data.get("total_bytes_estimate") or 0)
@@ -295,6 +299,8 @@ async def cmd_social_download(client, msg: Message):
     state = {"status": "starting", "downloaded": 0, "total": 0, "speed": 0}
     started = time.monotonic()
     status = await msg.edit("🔎 Checking link and preparing download…")
+    user_id = client.me.id
+    start_phase(user_id, "downloading")
 
     try:
         async with DOWNLOAD_LOCK:
@@ -307,7 +313,9 @@ async def cmd_social_download(client, msg: Message):
                     asyncio.to_thread(_download_photos_sync, url, work_dir, "tiktok" if "tiktok.com" in (urlparse(url).hostname or "").lower() else "instagram")
                 )
                 while not task.done():
-                    await asyncio.sleep(2)
+                    await asyncio.sleep(0.5)
+                    if is_cancelled(user_id):
+                        state["cancelled"] = True
                     current_photos = [
                         p for p in work_dir.rglob("*")
                         if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
@@ -343,17 +351,31 @@ async def cmd_social_download(client, msg: Message):
                         asyncio.to_thread(_download_sync, url, work_dir, "video", state)
                     )
                     while not task.done():
-                        await asyncio.sleep(2)
+                        await asyncio.sleep(0.5)
+                        if is_cancelled(user_id):
+                            state["cancelled"] = True
                         await safe_edit(status, _progress_text(state, started, mode))
-                    result = await task
+                    try:
+                        result = await task
+                    except DownloadError as exc:
+                        if state.get("cancelled"):
+                            raise OperationCancelled() from exc
+                        raise
             else:
                 task = asyncio.create_task(
                     asyncio.to_thread(_download_sync, url, work_dir, mode, state)
                 )
                 while not task.done():
-                    await asyncio.sleep(2)
+                    await asyncio.sleep(0.5)
+                    if is_cancelled(user_id):
+                        state["cancelled"] = True
                     await safe_edit(status, _progress_text(state, started, mode))
-                result = await task
+                try:
+                    result = await task
+                except DownloadError as exc:
+                    if state.get("cancelled"):
+                        raise OperationCancelled() from exc
+                    raise
             elapsed = time.monotonic() - started
 
             if mode == "photo":
@@ -394,18 +416,24 @@ async def cmd_social_download(client, msg: Message):
                 if mode == "audio"
                 else f"🎬 **Social media video**\nSize: {fmt_bytes(size)}"
             )
-            upload_args = (status, time.time(), [0.0], "Upload", output.name, client.me.id)
+            start_phase(user_id, "uploading")
+            upload_args = (status, time.time(), [0.0], "Upload", output.name, user_id, client)
             if mode == "audio":
-                await client.send_audio(
+                sent = await client.send_audio(
                     msg.chat.id, str(output), caption=caption,
                     progress=progress_cb, progress_args=upload_args,
                 )
             else:
-                await client.send_video(
+                sent = await client.send_video(
                     msg.chat.id, str(output), caption=caption,
                     supports_streaming=True,
                     progress=progress_cb, progress_args=upload_args,
                 )
+
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if sent is None:
+                raise RuntimeError("Telegram did not complete the upload.")
 
             await safe_edit(
                 status,
@@ -415,6 +443,8 @@ async def cmd_social_download(client, msg: Message):
                 f"Total time: **{fmt_eta(time.monotonic() - started)}**"
             )
 
+    except OperationCancelled:
+        await safe_edit(status, "🛑 **Download cancelled.**")
     except Exception as exc:
         error = str(exc).replace("`", "'")
         if "max-filesize" in error.lower() or "file is larger than" in error.lower():
