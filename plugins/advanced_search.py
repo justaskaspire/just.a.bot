@@ -3,7 +3,6 @@
 Local message content is stored only for chats explicitly indexed with .index.
 """
 import asyncio
-import os
 import re
 import shlex
 import sqlite3
@@ -352,7 +351,6 @@ async def cmd_search(client, msg: Message):
             query, target_chat.id if target_chat else None,
             indexed_media_type, after, before, limit=PAGE_SIZE * page
         )
-        indexed_ids = {(row["chat_id"], row["message_id"]) for row in rows}
         seen = set()
         merged = []
         for item in found:
@@ -366,6 +364,14 @@ async def cmd_search(client, msg: Message):
                 seen.add(key)
                 merged.append(("indexed", row))
         start = (page - 1) * PAGE_SIZE
+        def _result_date(item):
+            kind, value = item
+            raw_date = value.date if kind == "live" else value.get("message_date")
+            if not raw_date:
+                return ""
+            return raw_date.isoformat() if hasattr(raw_date, "isoformat") else str(raw_date)
+
+        merged.sort(key=_result_date, reverse=True)
         page_items = merged[start:start + PAGE_SIZE]
         if not page_items:
             await msg.edit("No matching messages found. Try a shorter query or another filter.")
