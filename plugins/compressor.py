@@ -117,7 +117,7 @@ async def cmd_compress(client, msg: Message):
     try:
         downloaded = await client.download_media(
             source, file_name=str(input_path), progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Download", "Original video", user_id),
+            progress_args=(status, time.time(), [0.0], "Download", "Original video", user_id, client),
         )
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded file.")
@@ -184,12 +184,16 @@ async def cmd_compress(client, msg: Message):
             "⬆️ Uploading compressed video...\n"
             f"Original: {fmt_bytes(actual_size)}\nCompressed: {fmt_bytes(compressed_size)}"
         )
-        await client.send_video(
+        sent = await client.send_video(
             dest, str(output_path),
             caption=f"✅ **Compression complete**\nOriginal: `{fmt_bytes(actual_size)}`\nCompressed: `{fmt_bytes(compressed_size)}`",
             supports_streaming=True, progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id),
+            progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id, client),
         )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
+        if sent is None:
+            raise RuntimeError("Telegram did not complete the upload.")
         await status.delete()
 
     except OperationCancelled:
