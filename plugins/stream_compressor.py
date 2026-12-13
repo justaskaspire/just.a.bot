@@ -181,11 +181,14 @@ async def cmd_streamcompress(client, msg: Message):
             input_path = work_dir / "seekable-input.mp4"
             output_path.unlink(missing_ok=True)
             set_phase(user_id, "downloading")
-            downloaded_path = await client.download_media(source, file_name=str(input_path))
-            if not downloaded_path or not input_path.exists() or input_path.stat().st_size == 0:
-                raise RuntimeError("Could not download a temporary seekable input.")
+            downloaded_path = await client.download_media(
+                source, file_name=str(input_path), progress=progress_cb,
+                progress_args=(status, time.time(), [0.0], "Download", "Seekable fallback", user_id, client),
+            )
             if is_cancelled(user_id):
                 raise OperationCancelled()
+            if not downloaded_path or not input_path.exists() or input_path.stat().st_size == 0:
+                raise RuntimeError("Could not download a temporary seekable input.")
 
             fallback_args = list(args)
             fallback_args[fallback_args.index("pipe:0")] = str(input_path)
@@ -195,9 +198,19 @@ async def cmd_streamcompress(client, msg: Message):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            fallback_stdout, fallback_stderr = await process.communicate()
-            if is_cancelled(user_id):
-                raise OperationCancelled()
+            fallback_stderr = b""
+            while True:
+                if is_cancelled(user_id):
+                    process.terminate()
+                    await process.wait()
+                    raise OperationCancelled()
+                try:
+                    line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
+                except asyncio.TimeoutError:
+                    continue
+                if not line:
+                    break
+            await process.wait()
             if process.returncode != 0:
                 detail = fallback_stderr.decode(errors="replace").strip()
                 raise RuntimeError(
@@ -213,12 +226,16 @@ async def cmd_streamcompress(client, msg: Message):
         output_size = output_path.stat().st_size
         set_phase(user_id, "uploading")
         await safe_edit(status, f"⬆️ Uploading result...\nStreamed: {fmt_bytes(downloaded)}\nOutput: {fmt_bytes(output_size)}")
-        await client.send_video(
+        sent = await client.send_video(
             dest, str(output_path),
             caption=f"✅ **Streaming compression complete**\nInput streamed: `{fmt_bytes(downloaded)}`\nOutput: `{fmt_bytes(output_size)}`",
             supports_streaming=True, progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id),
+            progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id, client),
         )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
+        if sent is None:
+            raise RuntimeError("Telegram did not complete the upload.")
         await status.delete()
 
     except OperationCancelled:
