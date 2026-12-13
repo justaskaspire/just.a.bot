@@ -170,8 +170,10 @@ async def cmd_screenshot(client, msg: Message):
             source,
             file_name=str(input_path),
             progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Download", "Video", user_id),
+            progress_args=(status, time.time(), [0.0], "Download", "Video", user_id, client),
         )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded video.")
         input_path = Path(downloaded)
@@ -211,12 +213,19 @@ async def cmd_screenshot(client, msg: Message):
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            try:
-                _, stderr = await asyncio.wait_for(process.communicate(), timeout=45)
-            except asyncio.TimeoutError:
-                process.kill()
-                await process.wait()
-                raise RuntimeError(f"FFmpeg timed out extracting frame {index}.")
+            communicate_task = asyncio.create_task(process.communicate())
+            deadline = time.monotonic() + 45
+            while not communicate_task.done():
+                if is_cancelled(user_id):
+                    process.kill()
+                    await communicate_task
+                    raise OperationCancelled()
+                if time.monotonic() >= deadline:
+                    process.kill()
+                    await communicate_task
+                    raise RuntimeError(f"FFmpeg timed out extracting frame {index}.")
+                await asyncio.wait({communicate_task}, timeout=0.5)
+            _, stderr = communicate_task.result()
             if process.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
                 detail = stderr.decode(errors="replace").strip()[-250:]
                 raise RuntimeError(
@@ -240,10 +249,16 @@ async def cmd_screenshot(client, msg: Message):
         await status.edit(f"⬆️ Uploading {len(images)} screenshot(s) to Telegram...")
 
         if len(images) == 1:
-            await client.send_photo(
+            sent = await client.send_photo(
                 dest, str(images[0]),
                 caption=f"📸 Screenshot at {timestamps[0]:.2f}s",
+                progress=progress_cb,
+                progress_args=(status, time.time(), [0.0], "Upload", "Screenshot 1/1", user_id, client),
             )
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if sent is None:
+                raise RuntimeError("Telegram did not complete the screenshot upload.")
         else:
             # Telegram media groups accept at most 10 items each.
             for offset in range(0, len(images), 10):
@@ -252,17 +267,18 @@ async def cmd_screenshot(client, msg: Message):
                 batch = images[offset:offset + 10]
                 batch_start = offset + 1
                 batch_end = offset + len(batch)
-                media_group = [
-                    InputMediaPhoto(
-                        str(path),
-                        caption=(
-                            f"📸 Screenshots {batch_start}–{batch_end} of {len(images)}"
-                            if index == 0 else ""
-                        ),
+                for index, path in enumerate(batch, batch_start):
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    sent = await client.send_photo(
+                        dest, str(path), caption=f"📸 Screenshot {index}/{len(images)}",
+                        progress=progress_cb,
+                        progress_args=(status, time.time(), [0.0], "Upload", f"Screenshot {index}/{len(images)}", user_id, client),
                     )
-                    for index, path in enumerate(batch)
-                ]
-                await client.send_media_group(dest, media_group)
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    if sent is None:
+                        raise RuntimeError("Telegram did not complete a screenshot upload.")
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
         await asyncio.sleep(4)

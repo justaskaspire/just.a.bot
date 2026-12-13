@@ -7,7 +7,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 from bot import app
 from config import Config
-from utils.cancel_state import request_cancel, clear
+from utils.cancel_state import request_cancel, clear, is_cancelled, OperationCancelled
 
 P = Config.CMD_PREFIX
 _MAX_WAITING_JOBS = 10
@@ -34,6 +34,8 @@ async def _worker():
         _history.appendleft(job)
         try:
             await job["handler"](job["client"], job["message"])
+            if is_cancelled(job["client"].me.id):
+                job["status"] = "cancelled"
             if job.get("cancel_requested"):
                 job["status"] = "cancelled"
             elif job["status"] == "running":
@@ -85,6 +87,14 @@ def cancel_active_and_pause():
     _active["cancel_requested"] = True
     request_cancel(_active["client"].me.id, create=True)
     return True
+
+
+@app.on_message(filters.me & filters.command("cancel", prefixes=P))
+async def cancel_running_job(_, msg: Message):
+    if cancel_active_and_pause():
+        await msg.edit("🛑 Cancellation requested for the running job. Waiting jobs are paused.")
+    else:
+        await msg.edit("There is no running job to cancel.")
 
 
 def _format_jobs():
