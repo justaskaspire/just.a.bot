@@ -107,7 +107,7 @@ async def _send_media(client, chat_id: int, path: str,
     def prog_args():
         return dict(
             progress=progress_cb,
-            progress_args=(status_msg, t0, last, "Upload", file_name, user_id),
+            progress_args=(status_msg, t0, last, "Upload", file_name, user_id, client),
         )
 
     cap = {"caption": caption} if caption else {}
@@ -218,11 +218,13 @@ async def _download_and_send(client, source_msg: Message,
             source_msg,
             file_name=str(out_path),
             progress=progress_cb,
-            progress_args=(status_msg, t_dl, last_dl, "Download", fname, user_id),
+            progress_args=(status_msg, t_dl, last_dl, "Download", fname, user_id, client),
         )
         if is_cancelled(user_id):
             raise OperationCancelled("Cancelled after download")
 
+        if is_cancelled(user_id):
+            raise OperationCancelled("Download cancelled")
         if not downloaded:
             await status_msg.edit("**download_media returned None**")
             return False
@@ -240,10 +242,13 @@ async def _download_and_send(client, source_msg: Message,
         t_ul = time.time()
 
         # #aqui sube el vídeo al caht original del usuario 
-        await _send_media(client, dest_chat, str(dl_path),
-                          media["type"], caption, status_msg, t_ul,
-                          custom_name=fname,
-                          user_id=user_id)
+        sent = await _send_media(client, dest_chat, str(dl_path),
+                                 media["type"], caption, status_msg, t_ul,
+                                 custom_name=fname, user_id=user_id)
+        if is_cancelled(user_id):
+            raise OperationCancelled("Upload cancelled")
+        if sent is None:
+            raise RuntimeError("Telegram did not return the uploaded message.")
 
         # ── Fin de subida normal ─────────────────────────────────────────────
         total_s = int(time.time() - t_dl)
@@ -290,8 +295,8 @@ async def _download_and_send(client, source_msg: Message,
         await status_msg.edit(f"**Unexpected error:** `{e}`")
         return False
     finally:
-        if user_id:
-            clear_cancel(user_id)
+        # The jobs worker owns cancellation-state cleanup. Keep it alive across
+        # every item in .batch so .cancel also stops between messages.
         shutil.rmtree(out_dir, ignore_errors=True)
 
 
@@ -436,7 +441,11 @@ async def cmd_batch(client, msg: Message):
     )
 
     ok = err = 0
-    for i, mid in enumerate(ids, 1):
+    user_id = client.me.id
+    try:
+      for i, mid in enumerate(ids, 1):
+        if is_cancelled(user_id):
+            raise OperationCancelled("Batch cancelled")
         try:
             source = await client.get_messages(chat_id, mid)
             if source and not source.empty:
@@ -459,11 +468,13 @@ async def cmd_batch(client, msg: Message):
         if i < total:
             await asyncio.sleep(1.5)
 
-    await status.edit(
+      await status.edit(
         f"**Batch completed**\n\n"
         f"**OK:** `{ok}`\n"
         f"**Errors:** `{err}`\n"
         f"**Total:** `{total}`"
     )
-    await asyncio.sleep(15)
-    await status.delete()
+      await asyncio.sleep(15)
+      await status.delete()
+    except OperationCancelled:
+      await status.edit(f"🛑 **Batch cancelled**\\n\\n**OK:** `{ok}`\\n**Errors:** `{err}`\\n**Total:** `{total}`")
