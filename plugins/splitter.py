@@ -152,8 +152,10 @@ async def cmd_split(client, msg: Message):
             source,
             file_name=str(input_path),
             progress=progress_cb,
-            progress_args=(status, t0, last, "Download", "Original video", user_id),
+            progress_args=(status, t0, last, "Download", "Original video", user_id, client),
         )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded video.")
         input_path = Path(downloaded)
@@ -241,7 +243,7 @@ async def cmd_split(client, msg: Message):
                 f"File size: {fmt_bytes(part.stat().st_size)}\n"
                 "Send `.cancel` to stop."
             )
-            await client.send_video(
+            sent = await client.send_video(
                 dest,
                 str(part),
                 caption=(
@@ -251,8 +253,12 @@ async def cmd_split(client, msg: Message):
                 ),
                 supports_streaming=True,
                 progress=progress_cb,
-                progress_args=(status, time.time(), last_upload, "Upload", f"Part {index}/{len(parts)}", user_id),
+                progress_args=(status, time.time(), last_upload, "Upload", f"Part {index}/{len(parts)}", user_id, client),
             )
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if sent is None:
+                raise RuntimeError("Telegram did not complete the clip upload.")
 
         await status.edit(
             f"✅ Split complete! Uploaded {len(parts)} clips.\n"
