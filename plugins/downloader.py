@@ -192,6 +192,8 @@ async def _download_and_send(client, source_msg: Message,
     # missing. In that case, ask Pyrogram for the complete media group and use
     # a supported media item from the returned messages.
     if not media and getattr(source_msg, "media_group_id", None):
+        requested_chat_id = getattr(getattr(source_msg, "chat", None), "id", None)
+        requested_message_id = getattr(source_msg, "id", None)
         try:
             group = await client.get_media_group(
                 source_msg.chat.id, source_msg.id
@@ -213,8 +215,8 @@ async def _download_and_send(client, source_msg: Message,
                 logger.info(
                     "get: recovered album media; chat_id=%s requested_message_id=%s "
                     "selected_message_id=%s media_type=%s album_items=%s",
-                    getattr(getattr(source_msg, "chat", None), "id", None),
-                    getattr(source_msg, "id", None),
+                    requested_chat_id,
+                    requested_message_id,
                     getattr(source_msg, "id", None),
                     media["type"],
                     len(group),
@@ -223,15 +225,15 @@ async def _download_and_send(client, source_msg: Message,
                 logger.warning(
                     "get: media group contained no supported media; chat_id=%s "
                     "message_id=%s album_items=%s",
-                    getattr(getattr(source_msg, "chat", None), "id", None),
-                    getattr(source_msg, "id", None),
+                    requested_chat_id,
+                    requested_message_id,
                     len(group),
                 )
         except Exception as e:
             logger.warning(
                 "get: failed to retrieve media group; chat_id=%s message_id=%s error=%s",
-                getattr(getattr(source_msg, "chat", None), "id", None),
-                getattr(source_msg, "id", None),
+                requested_chat_id,
+                requested_message_id,
                 type(e).__name__,
             )
 
