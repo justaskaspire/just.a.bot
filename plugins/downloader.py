@@ -461,6 +461,8 @@ async def cmd_batch(client, msg: Message):
                     err += 1
             else:
                 err += 1
+        except OperationCancelled:
+            raise
         except Exception as e:
             err += 1
             note = await client.send_message(dest, f"⚠️ `msg {mid}`: `{e}`")
@@ -481,4 +483,4 @@ async def cmd_batch(client, msg: Message):
       await asyncio.sleep(15)
       await status.delete()
     except OperationCancelled:
-      await status.edit(f"🛑 **Batch cancelled**\n\n**OK:** `{ok}`\\n**Errors:** `{err}`\\n**Total:** `{total}`")
+      await status.edit(f"🛑 **Batch cancelled**\n\n**OK:** `{ok}`\n**Errors:** `{err}`\n**Total:** `{total}`")
