@@ -18,7 +18,7 @@ import logging
 import psutil
 from pathlib import Path
 
-from pyrogram import filters
+from pyrogram import filters, raw
 from pyrogram.errors import FloodWait, ChannelPrivate, PeerIdInvalid, RPCError
 from pyrogram.types import Message
 
@@ -120,6 +120,68 @@ def _log_media_group_items(group, chat_id: int, requested_message_id: int) -> No
             bool(getattr(item, "reply_to_message_id", None)),
             object_fields,
             flags,
+        )
+
+
+async def _log_raw_message_media(client, msg: Message) -> None:
+    """Inspect raw Telegram media constructor names without logging private values."""
+    chat = getattr(msg, "chat", None)
+    chat_id = getattr(chat, "id", None)
+    message_id = getattr(msg, "id", None)
+    try:
+        peer = await client.resolve_peer(chat_id)
+        if isinstance(peer, raw.types.InputPeerChannel):
+            result = await client.invoke(
+                raw.functions.channels.GetMessages(
+                    channel=peer,
+                    id=[raw.types.InputMessageID(id=message_id)],
+                ),
+                sleep_threshold=-1,
+            )
+        else:
+            logger.warning(
+                "get: raw media diagnostic skipped; chat_id=%s message_id=%s reason=not_channel",
+                chat_id, message_id,
+            )
+            return
+
+        raw_messages = getattr(result, "messages", None) or []
+        for index, raw_msg in enumerate(raw_messages, start=1):
+            media_obj = getattr(raw_msg, "media", None)
+            try:
+                media_fields = sorted(vars(media_obj).keys()) if media_obj is not None else []
+            except TypeError:
+                media_fields = []
+            document = getattr(media_obj, "document", None) if media_obj is not None else None
+            try:
+                document_fields = sorted(vars(document).keys()) if document is not None else []
+            except TypeError:
+                document_fields = []
+            attributes = getattr(document, "attributes", None) or []
+            logger.warning(
+                "get: raw message media; chat_id=%s requested_message_id=%s "
+                "result_index=%s raw_message_type=%s raw_media_type=%s "
+                "media_fields=%s document_type=%s document_fields=%s "
+                "document_attribute_types=%s",
+                chat_id,
+                message_id,
+                index,
+                type(raw_msg).__name__,
+                type(media_obj).__name__ if media_obj is not None else None,
+                media_fields,
+                type(document).__name__ if document is not None else None,
+                document_fields,
+                [type(attribute).__name__ for attribute in attributes],
+            )
+        if not raw_messages:
+            logger.warning(
+                "get: raw media diagnostic returned no messages; chat_id=%s message_id=%s",
+                chat_id, message_id,
+            )
+    except Exception as exc:
+        logger.warning(
+            "get: raw media diagnostic failed; chat_id=%s message_id=%s error_type=%s",
+            chat_id, message_id, type(exc).__name__,
         )
 
 
@@ -281,6 +343,7 @@ async def _download_and_send(client, source_msg: Message,
                     len(group),
                 )
             else:
+                await _log_raw_message_media(client, source_msg)
                 logger.warning(
                     "get: media group contained no supported media; chat_id=%s "
                     "message_id=%s album_items=%s",
