@@ -175,7 +175,7 @@ def _format_result(message, indexed=False):
                  or getattr(chat, "username", None) or "Chat")
     sender_id, sender_name = _sender(message)
     body = _body(message) or f"[{_media_type(message)}]"
-    body = re.sub(r"\\s+", " ", body)
+    body = re.sub(r"\s+", " ", body)
     if len(body) > 180:
         body = body[:177] + "..."
     date = message.date.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if message.date else "Unknown date"
@@ -238,7 +238,7 @@ def _indexed_search(query, chat_id=None, media_type=None, after=None, before=Non
 
 
 def _indexed_render(row):
-    body = re.sub(r"\\s+", " ", row["body"] or "") or f"[{row['media_type']}]"
+    body = re.sub(r"\s+", " ", row["body"] or "") or f"[{row['media_type']}]"
     if len(body) > 180:
         body = body[:177] + "..."
     lines = [
