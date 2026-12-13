@@ -156,12 +156,12 @@ async def cmd_extract_audio(client, msg: Message):
     try:
         downloaded = await client.download_media(
             source, file_name=str(input_path), progress=progress_cb,
-            progress_args=(status, time.time(), [0.0], "Download", "Source video", user_id),
+            progress_args=(status, time.time(), [0.0], "Download", "Source video", user_id, client),
         )
-        if not downloaded:
-            raise RuntimeError("Telegram did not return a downloaded file.")
         if is_cancelled(user_id):
             raise OperationCancelled()
+        if not downloaded:
+            raise RuntimeError("Telegram did not return a downloaded file.")
 
         actual_input = Path(downloaded)
         if actual_input.stat().st_size == 0:
@@ -217,17 +217,21 @@ async def cmd_extract_audio(client, msg: Message):
             f"Output: {fmt_bytes(actual_output)}"
         )
         caption = f"🎵 **Audio extracted**\nFormat: {fmt.upper()}\nSize: {fmt_bytes(actual_output)}"
-        upload_args = (status, time.time(), [0.0], "Upload", f"Audio ({fmt.upper()})", user_id)
+        upload_args = (status, time.time(), [0.0], "Upload", f"Audio ({fmt.upper()})", user_id, client)
         if fmt in ("mp3", "m4a"):
-            await client.send_audio(
+            sent = await client.send_audio(
                 dest, str(output_path), caption=caption,
                 progress=progress_cb, progress_args=upload_args,
             )
         else:
-            await client.send_document(
+            sent = await client.send_document(
                 dest, str(output_path), caption=caption,
                 progress=progress_cb, progress_args=upload_args,
             )
+        if is_cancelled(user_id):
+            raise OperationCancelled()
+        if sent is None:
+            raise RuntimeError("Telegram did not complete the upload.")
         await status.delete()
 
     except OperationCancelled:
