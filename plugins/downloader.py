@@ -112,13 +112,10 @@ async def _send_media(client, chat_id: int, path: str,
 
     cap = {"caption": caption} if caption else {}
     
-    # Añadir duración al caption si existe
-    caption_video = custom_name or caption or ""
-
     if media_type == "video":
         return await client.send_video(
-            chat_id, path, caption=caption_video,
-            file_name=file_name, **prog_args()
+            chat_id, path,
+            file_name=file_name, **cap, **prog_args()
         )
 
     if media_type == "audio":
@@ -231,6 +228,9 @@ async def _download_and_send(client, source_msg: Message,
         dl_path   = Path(downloaded)
         file_size = dl_path.stat().st_size
         caption   = source_msg.caption or ""
+        # A name typed by the user is also used as the video caption.
+        if custom_name and media["type"] == "video":
+            caption = fname
         
         set_phase(user_id, "uploading")
         await status_msg.edit(
@@ -240,10 +240,13 @@ async def _download_and_send(client, source_msg: Message,
         t_ul = time.time()
 
         # #aqui sube el vídeo al caht original del usuario 
-        await _send_media(client, dest_chat, str(dl_path),
-                          media["type"], caption, status_msg, t_ul,
-                          custom_name=fname,
-                          user_id=user_id)
+        sent = await _send_media(client, dest_chat, str(dl_path),
+                                 media["type"], caption, status_msg, t_ul,
+                                 custom_name=fname,
+                                 user_id=user_id)
+        # A cancelled upload can return None instead of raising.
+        if sent is None and is_cancelled(user_id):
+            raise OperationCancelled("Cancelled during upload")
 
         # ── Fin de subida normal ─────────────────────────────────────────────
         total_s = int(time.time() - t_dl)
@@ -290,7 +293,8 @@ async def _download_and_send(client, source_msg: Message,
         await status_msg.edit(f"**Unexpected error:** `{e}`")
         return False
     finally:
-        if user_id:
+        # Keep a cancel request so .batch can see it; the job worker clears it.
+        if user_id and not is_cancelled(user_id):
             clear_cancel(user_id)
         shutil.rmtree(out_dir, ignore_errors=True)
 
@@ -437,6 +441,8 @@ async def cmd_batch(client, msg: Message):
 
     ok = err = 0
     for i, mid in enumerate(ids, 1):
+        if is_cancelled(client.me.id):
+            break
         try:
             source = await client.get_messages(chat_id, mid)
             if source and not source.empty:
@@ -446,7 +452,7 @@ async def cmd_batch(client, msg: Message):
                 )
                 if succeeded:
                     ok += 1
-                else:
+                elif not is_cancelled(client.me.id):
                     err += 1
             else:
                 err += 1
@@ -459,8 +465,9 @@ async def cmd_batch(client, msg: Message):
         if i < total:
             await asyncio.sleep(1.5)
 
+    title = "Batch cancelled" if is_cancelled(client.me.id) else "Batch completed"
     await status.edit(
-        f"**Batch completed**\n\n"
+        f"**{title}**\n\n"
         f"**OK:** `{ok}`\n"
         f"**Errors:** `{err}`\n"
         f"**Total:** `{total}`"
