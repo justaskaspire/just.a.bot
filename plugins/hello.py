@@ -21,6 +21,7 @@ from plugins.ffprobe import *
 from plugins.social_downloader import *
 from plugins.ai import *
 from plugins.ai_manager_controls import *
+from plugins.advanced_search import *
 from utils.jobs import *
 from storage_manager import *
 
