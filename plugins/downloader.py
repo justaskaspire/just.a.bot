@@ -65,6 +65,45 @@ def _log_unrecognized_media(msg: Message) -> None:
     )
 
 
+def _log_media_group_items(group, chat_id: int, requested_message_id: int) -> None:
+    """Log safe structural metadata for each message returned by get_media_group."""
+    for index, item in enumerate(group or [], start=1):
+        if item is None:
+            logger.warning(
+                "get: album item structure; chat_id=%s requested_message_id=%s "
+                "item_index=%s item_is_none=True",
+                chat_id, requested_message_id, index,
+            )
+            continue
+
+        raw_media = getattr(item, "media", None)
+        flags = {
+            "document": bool(getattr(item, "document", None)),
+            "video": bool(getattr(item, "video", None)),
+            "audio": bool(getattr(item, "audio", None)),
+            "photo": bool(getattr(item, "photo", None)),
+            "voice": bool(getattr(item, "voice", None)),
+            "video_note": bool(getattr(item, "video_note", None)),
+            "animation": bool(getattr(item, "animation", None)),
+            "sticker": bool(getattr(item, "sticker", None)),
+        }
+        logger.warning(
+            "get: album item structure; chat_id=%s requested_message_id=%s "
+            "item_index=%s item_message_id=%s item_type=%s empty=%s service=%s "
+            "media_type=%s media_group=%s flags=%s",
+            chat_id,
+            requested_message_id,
+            index,
+            getattr(item, "id", None),
+            type(item).__name__,
+            bool(getattr(item, "empty", False)),
+            bool(getattr(item, "service", None)),
+            type(raw_media).__name__ if raw_media is not None else None,
+            bool(getattr(item, "media_group_id", None)),
+            flags,
+        )
+
+
 P      = Config.CMD_PREFIX
 TEMP   = Path("temp")
 MAX_B  = Config.MAX_DL_BYTES
@@ -198,6 +237,7 @@ async def _download_and_send(client, source_msg: Message,
             group = await client.get_media_group(
                 source_msg.chat.id, source_msg.id
             )
+            _log_media_group_items(group, requested_chat_id, requested_message_id)
             group_media = [
                 (item, get_media_info(item))
                 for item in group
