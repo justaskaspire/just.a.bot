@@ -50,12 +50,13 @@ def _snapshot():
 
 def _dashboard():
     disk, temp_bytes, temp_files, safe_free, health = _snapshot()
+    used_percent = (disk.used / disk.total * 100) if disk.total else 0
     return (
         "💾 **JUSTABOT STORAGE MANAGER**\n\n"
         f"**Health:** {health}\n\n"
         "**Filesystem**\n"
         f"Total: {fmt_bytes(disk.total)}\n"
-        f"Used: {fmt_bytes(disk.used)} ({disk.percent:.1f}%)\n"
+        f"Used: {fmt_bytes(disk.used)} ({used_percent:.1f}%)\n"
         f"Free: {fmt_bytes(disk.free)}\n"
         f"Safety reserve: {fmt_bytes(RESERVE_BYTES)}\n"
         f"Free above reserve: {fmt_bytes(safe_free)}\n\n"
