@@ -7,3 +7,5 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+# Local Telegram search index (contains user message content)
+data/search_index.sqlite3*
