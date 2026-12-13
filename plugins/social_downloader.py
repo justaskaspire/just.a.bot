@@ -387,18 +387,21 @@ async def cmd_social_download(client, msg: Message):
                     f"📦 Total size: {fmt_bytes(total_size)}\n"
                     f"⏱️ Elapsed: {fmt_eta(elapsed)}"
                 )
-                for offset in range(0, len(outputs), 10):
-                    batch = outputs[offset:offset + 10]
-                    platform_name = "TikTok" if "tiktok.com" in (urlparse(url).hostname or "").lower() else "Instagram"
-                    caption = f"📸 {platform_name} photo(s) · {len(outputs)} item(s)" if offset == 0 else None
-                    if len(batch) == 1:
-                        await client.send_photo(msg.chat.id, str(batch[0]), caption=caption)
-                    else:
-                        media = [
-                            InputMediaPhoto(str(item), caption=caption if i == 0 else None)
-                            for i, item in enumerate(batch)
-                        ]
-                        await client.send_media_group(msg.chat.id, media)
+                platform_name = "TikTok" if "tiktok.com" in (urlparse(url).hostname or "").lower() else "Instagram"
+                start_phase(user_id, "uploading")
+                for index, photo in enumerate(outputs, 1):
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    sent = await client.send_photo(
+                        msg.chat.id, str(photo),
+                        caption=f"📸 {platform_name} photo {index}/{len(outputs)}",
+                        progress=progress_cb,
+                        progress_args=(status, time.time(), [0.0], "Upload", f"Photo {index}/{len(outputs)}", user_id, client),
+                    )
+                    if is_cancelled(user_id):
+                        raise OperationCancelled()
+                    if sent is None:
+                        raise RuntimeError("Telegram did not complete a photo upload.")
                 await safe_edit(
                     status,
                     f"✅ **{platform_name} photo download completed**\n"
