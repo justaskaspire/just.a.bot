@@ -68,7 +68,7 @@ def queue_job(label):
             await msg.reply_text(
                 f"🕒 Added to processing queue\nJob: #{job['id']} — {label}\n"
                 f"Position: {position}\nOnly one heavy job runs at a time. "
-                f"Use {P}queue to check."
+                f"Use {P}jobs to check."
             )
             await _ensure_worker()
         return wrapped
