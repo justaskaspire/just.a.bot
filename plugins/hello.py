@@ -10,7 +10,6 @@ from plugins.downloader import *
 from plugins.Forward import *
 from plugins.tools import *
 from plugins.compressor import *
-from plugins.compressor_stream import *
 from plugins.audio_extractor import *
 from plugins.splitter import *
 from plugins.screenshot import *
@@ -22,6 +21,7 @@ from plugins.social_downloader import *
 from plugins.ai import *
 from plugins.ai_manager_controls import *
 from utils.job_queue import *
+from storage_manager import *
 
 P = Config.CMD_PREFIX
 VERSION = "v0.5.0-beta.1"
@@ -40,7 +40,6 @@ HELP_TEXT = """
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
 🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress.
-🟠 <code>{p}cpss</code> — Experimental streaming compression; avoids saving the original locally. Some MP4 files may not be stream-compatible.
 🟠 <code>{p}queue</code> / <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
 🟠 <code>{p}pausequeue</code> — Finish the current job, then pause the queue.
 🟠 <code>{p}startjobs</code> — Start or resume paused queued jobs. (Alias: <code>{p}resumequeue</code>)
@@ -51,7 +50,7 @@ HELP_TEXT = """
 🟠 <code>{p}screenshot</code> — Capture frames from a video at intervals or specific timestamps.
 🟠 <code>{p}extractaudio</code> — Extract audio from videos in MP3, M4A, WAV, AAC or FLAC.
 
-🟢 <code>{p}clear_storage</code> — Delete temporary files to free up storage.
+🟢 <code>{p}storage</code> — Inspect storage, clean temporary files and view queued jobs.
 
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
