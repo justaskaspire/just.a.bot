@@ -188,6 +188,53 @@ async def _download_and_send(client, source_msg: Message,
     """
     media = get_media_info(source_msg)
 
+    # A URL may resolve to an album message whose individual media fields are
+    # missing. In that case, ask Pyrogram for the complete media group and use
+    # a supported media item from the returned messages.
+    if not media and getattr(source_msg, "media_group_id", None):
+        try:
+            group = await client.get_media_group(
+                source_msg.chat.id, source_msg.id
+            )
+            group_media = [
+                (item, get_media_info(item))
+                for item in group
+                if item and not item.empty
+            ]
+            # Prefer video when an album contains mixed photos and videos;
+            # otherwise use the first supported media item.
+            selected = next(
+                ((item, info) for item, info in group_media
+                 if info and info["type"] == "video"),
+                next(((item, info) for item, info in group_media if info), None),
+            )
+            if selected:
+                source_msg, media = selected
+                logger.info(
+                    "get: recovered album media; chat_id=%s requested_message_id=%s "
+                    "selected_message_id=%s media_type=%s album_items=%s",
+                    getattr(getattr(source_msg, "chat", None), "id", None),
+                    getattr(source_msg, "id", None),
+                    getattr(source_msg, "id", None),
+                    media["type"],
+                    len(group),
+                )
+            else:
+                logger.warning(
+                    "get: media group contained no supported media; chat_id=%s "
+                    "message_id=%s album_items=%s",
+                    getattr(getattr(source_msg, "chat", None), "id", None),
+                    getattr(source_msg, "id", None),
+                    len(group),
+                )
+        except Exception as e:
+            logger.warning(
+                "get: failed to retrieve media group; chat_id=%s message_id=%s error=%s",
+                getattr(getattr(source_msg, "chat", None), "id", None),
+                getattr(source_msg, "id", None),
+                type(e).__name__,
+            )
+
     # Respect the configured maximum size when Telegram provides a file size.
     if media and media.get("size", 0) > MAX_B:
         await status_msg.edit(
