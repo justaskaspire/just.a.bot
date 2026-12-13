@@ -194,7 +194,11 @@ def _format_result(message, indexed=False):
 
 async def _search_chat(client, chat_id, query, media_filter, from_user, after, before, limit):
     results = []
-    kwargs = {"query": query, "limit": limit}
+    # Date filters are applied client-side by Pyrogram's high-level method.
+    # Scan a bounded 100-message window so recent non-matches do not hide
+    # matching messages later in the chat history.
+    scan_limit = min(100, max(limit, 100 if after or before else limit))
+    kwargs = {"query": query, "limit": scan_limit}
     if media_filter is not None:
         kwargs["filter"] = media_filter
     if from_user:
@@ -436,6 +440,7 @@ async def cmd_index(client, msg: Message):
             db.execute("DELETE FROM indexed_messages")
             db.execute("DELETE FROM indexed_chats")
             db.commit()
+            db.execute("VACUUM")
         finally:
             db.close()
         await msg.edit("🧹 Local search index cleared. Telegram messages were not changed.")
