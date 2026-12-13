@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 from pyrogram import enums, filters
-from pyrogram.errors import RPCError
+from pyrogram.errors import FloodWait, RPCError
 from pyrogram.types import Message
 
 from bot import app
@@ -307,6 +307,8 @@ async def cmd_search(client, msg: Message):
                 try:
                     batch = await _search_chat(client, dialog.chat.id, query, media_filter, from_user, after, before, PER_CHAT_LIMIT)
                     found.extend(batch)
+                except FloodWait:
+                    raise
                 except (RPCError, ValueError, TypeError):
                     continue
                 if len(found) >= PAGE_SIZE * page:
@@ -390,6 +392,8 @@ async def cmd_media_search(client, msg: Message):
         async for dialog in client.get_dialogs(limit=GLOBAL_DIALOG_LIMIT):
             try:
                 results.extend(await _search_chat(client, dialog.chat.id, "", enum_value, None, None, None, 3))
+            except FloodWait:
+                raise
             except (RPCError, ValueError, TypeError):
                 continue
             if len(results) >= PAGE_SIZE:
