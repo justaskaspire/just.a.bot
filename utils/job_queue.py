@@ -102,7 +102,7 @@ def _format_jobs():
     return "\n".join(rows)
 
 
-@app.on_message(filters.me & filters.command(["queue", "jobs"], prefixes=P))
+@app.on_message(filters.me & filters.command("jobs", prefixes=P))
 async def queue_status(_, msg: Message):
     await msg.edit("📋 Media job queue\n\n" + _format_jobs())
 
@@ -115,7 +115,7 @@ async def pause_queue(_, msg: Message):
     await msg.edit("⏸ Queue paused. The current job will finish; waiting jobs will not start.")
 
 
-@app.on_message(filters.me & filters.command(["startjobs", "resumequeue"], prefixes=P))
+@app.on_message(filters.me & filters.command("startjobs", prefixes=P))
 async def resume_queue(_, msg: Message):
     global _paused
     _paused = False
