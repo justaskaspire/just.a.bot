@@ -21,6 +21,7 @@ from plugins.ffprobe import *
 from plugins.social_downloader import *
 from plugins.ai import *
 from plugins.ai_manager_controls import *
+from plugins.advanced_search import *
 from utils.jobs import *
 from storage_manager import *
 
@@ -56,6 +57,14 @@ HELP_TEXT = """
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
 🟣 <code>{p}tts</code> — Convert text into speech.
+
+🔎 <b>ADVANCED SEARCH</b>
+⚪ <code>{p}search</code> / <code>{p}find</code> — Search recent dialogs or one selected chat; supports in:, from:, after:, before:, type:.
+⚪ <code>{p}media video</code> — Search for media by type.
+⚪ <code>{p}links</code> / <code>{p}files</code> — Find links or documents.
+⚪ <code>{p}index @chat [limit]</code> — Explicitly index up to 5,000 recent messages from one chat.
+⚪ <code>{p}index status/list/remove/clear</code> — Manage locally indexed messages.
+⚪ <code>{p}duplicates @chat</code> — Find duplicate text in that chat's local index.
 
 ⚪ <code>{p}ping</code> — Check Telegram latency.
 ⚪ <code>{p}status</code> — Display a one-time bot and system status report.
