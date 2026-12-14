@@ -14,6 +14,7 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.progress import fmt_bytes
+from storage_manager import get_storage_usage, STORAGE_LIMIT_BYTES
 from utils.cancel_state import get_phase
 from plugins.message_info import inspect_message
 
@@ -183,15 +184,19 @@ async def _system_report():
         ram_text = "Unavailable (container memory counters/limit not exposed)"
 
     try:
-        disk = psutil.disk_usage(os.path.abspath("temp"))
+        storage_used, storage_files = get_storage_usage()
+        storage_limit = max(1, STORAGE_LIMIT_BYTES)
+        storage_free = max(0, storage_limit - storage_used)
+        storage_percent = min(100.0, storage_used / storage_limit * 100)
         disk_text = (
-            f"Filesystem total: {fmt_bytes(disk.total)}\n"
-            f"Used: {fmt_bytes(disk.used)} ({disk.percent:.1f}%)\n"
-            f"Free: {fmt_bytes(disk.free)}\n"
-            "Note: OS filesystem figures; Bothosting account quota may be different."
+            f"Botkeep allocation: {fmt_bytes(storage_limit)}\\n"
+            f"Application files used: {fmt_bytes(storage_used)} ({storage_percent:.1f}%)\\n"
+            f"Estimated available: {fmt_bytes(storage_free)}\\n"
+            f"Files counted: {storage_files}\\n"
+            "Measured from the application directory; not host filesystem capacity."
         )
     except (OSError, ValueError):
-        disk_text = "Unavailable (filesystem statistics could not be read)"
+        disk_text = "Unavailable (application storage scan failed)"
 
     temp_bytes, temp_files = _temp_usage()
     cpu_limit_text = f"{cpu_limit:.3f} vCPU quota" if cpu_limit else "Unavailable"
