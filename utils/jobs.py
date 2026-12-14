@@ -8,6 +8,7 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.cancel_state import request_cancel, clear, is_cancelled, OperationCancelled
+from storage_manager import has_storage, warn_if_low_storage
 
 P = Config.CMD_PREFIX
 _MAX_WAITING_JOBS = 10
@@ -60,6 +61,10 @@ def jobs_job(label):
     def decorate(handler):
         @wraps(handler)
         async def wrapped(client, msg: Message):
+            await warn_if_low_storage(client, msg.chat.id)
+            if not has_storage():
+                await msg.reply_text("❌ Not enough free disk space to start a media job. JustaBot must keep its 150 MiB safety reserve free. Use .storage to check disk usage.")
+                return
             if len(_waiting_jobs) >= _MAX_WAITING_JOBS:
                 await msg.reply_text(f"Jobs list is full ({_MAX_WAITING_JOBS} waiting jobs). Try again later.")
                 return
