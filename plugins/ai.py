@@ -270,7 +270,6 @@ async def cmd_ai(client, msg: Message):
                 answer = result["text"]
                 await status.update("🧠 Preparing response", "The AI provider returned an answer.")
                 chunks = _split_text(answer)
-                await status.finish("AI response is ready.")
                 await msg.edit(
                     chunks[0] + f"\n\nvia {result['provider']} · {result['model']}",
                     parse_mode=None,
@@ -281,6 +280,7 @@ async def cmd_ai(client, msg: Message):
                         msg.chat.id, chunk, reply_to_message_id=msg.id,
                         parse_mode=None, disable_web_page_preview=True,
                     )
+                await status.finish("AI response is ready.")
             except Exception as exc:
                 await status.fail(exc)
                 print(f"[AI Manager] {type(exc).__name__}: {exc}", flush=True)
@@ -341,6 +341,7 @@ async def cmd_ai(client, msg: Message):
                     mime_type.startswith(SUPPORTED_MIME_PREFIXES)
                     or mime_type in SUPPORTED_DOCUMENT_MIMES
                 ):
+                    await status.fail("Unsupported attachment format.")
                     await msg.edit(
                         f"❌ This document format is not supported by .ai yet.\n"
                         f"Detected type: <code>{mime_type}</code>"
@@ -353,6 +354,7 @@ async def cmd_ai(client, msg: Message):
                         await status.update("📥 Downloading media", "Retrieving the replied Telegram attachment.")
                         media_path = await _download_media(client, media_message, target)
                     except ValueError as exc:
+                        await status.fail(exc)
                         await msg.edit(f"❌ {exc}")
                         return
 
@@ -403,7 +405,6 @@ async def cmd_ai(client, msg: Message):
                 answer = await _request_interactions(session, headers, prompt)
 
         chunks = _split_text(answer)
-        await status.finish("Analysis complete; preparing the answer.")
         await msg.edit(
             chunks[0] + f"\n\nvia Gemini · {Config.GEMINI_MODEL}",
             parse_mode=None,
@@ -417,6 +418,7 @@ async def cmd_ai(client, msg: Message):
                 parse_mode=None,
                 disable_web_page_preview=True,
             )
+        await status.finish("Analysis complete; answer sent.")
 
     except asyncio.TimeoutError:
         await status.fail("Gemini request timed out.")
