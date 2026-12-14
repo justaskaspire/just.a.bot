@@ -116,6 +116,8 @@ def status_text(chat_id=None):
 
 def _headers(name, key):
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    if name == "gemini":
+        headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
     if name == "openrouter":
         headers.update({"HTTP-Referer": "https://github.com/justaskaspire/just.a.bot", "X-Title": "just.a.bot"})
     return headers
@@ -137,8 +139,8 @@ class ProviderError(Exception):
 
 async def _call_provider(session, name, cfg, messages):
     if cfg["kind"] == "gemini":
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent?key={cfg['key']}"
-        async with session.post(url, json=_gemini_payload(messages)) as response:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent"
+        async with session.post(url, headers=_headers(name, cfg["key"]), json=_gemini_payload(messages)) as response:
             data = await response.json(content_type=None)
             if response.status >= 400:
                 detail = (data.get("error") or {}).get("message", "Gemini request failed")
