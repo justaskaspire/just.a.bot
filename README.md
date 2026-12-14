@@ -8,17 +8,13 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Batch media downloads.
 - Split a replied-to video into independently playable clips using `.split <minutes>` (for example, `.split 10` creates clips of about 10 minutes each).
 - Compress videos using FFmpeg.
-- Inspect filesystem and temporary-folder usage with `.storage`; safely clean temporary files when no media job is active or waiting.
+- Inspect application storage usage and temporary-folder size with `.storage`.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
-- Chat utilities: delete, save, pin and unpin.
-- User/chat information, ping and system status.
-- Inspect replied-to Telegram messages with `.info` (sender, chat, message IDs, basic media metadata, text/caption statistics, and visible links). `.info [@user]` still shows user information when used without a reply; replying to a message makes `.info` inspect that message.
-- Show only the replied-to media file size in MB with `.size`.
+- Chat ID lookup with `.id`, ping and system status.
 - Inspect advanced video/audio metadata with `.ffprobe` (FFprobe must be installed). The video is downloaded temporarily and deleted after inspection.
 - Online message translation using MyMemory (`.translate` for English, `.translate ru` for Russian). Source language is detected locally with the lightweight `langdetect` package; translation itself is online only.
 - Translation sends replied text or captions to MyMemory. Each request is kept below the provider's 500-byte input limit. Long messages are split into sequential requests. MyMemory has a limited free daily quota; translation may stop when that quota is exhausted. No media is downloaded and no OCR is performed.
-- Text-to-speech.
 - Optional automatic media copying from configured chats.
 
 **Video splitting notes:** Splitting uses FFmpeg stream copy, so it does not re-encode or intentionally reduce video/audio quality. Clip boundaries follow keyframes and may not land on the exact requested second. Some source codecs cannot be muxed into MP4 without re-encoding; in that case the command reports an error rather than silently lowering quality. FFmpeg and FFprobe must be installed on the hosting environment.

@@ -12,8 +12,7 @@ aiofiles==25.1.0
 python-dotenv==1.2.4
 psutil==7.2.2
 
-# Text-to-speech and language detection
-gTTS==2.5.4
+# Language detection
 langdetect==1.0.9
 
 # Media and gallery downloaders

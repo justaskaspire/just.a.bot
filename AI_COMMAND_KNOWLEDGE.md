@@ -54,9 +54,6 @@ Forwards the linked message or range while including attribution to the original
 
 ## Media inspection and editing
 
-### `.size`
-Reply to a media message with `.size` to display its file size in MB. It does not download the media.
-
 ### `.ffprobe`
 Reply to a video with `.ffprobe` to inspect technical media metadata such as container, duration, video codec, dimensions, frame rate, bitrate, and audio stream details.
 - Requires FFprobe on the host.
@@ -124,11 +121,6 @@ Requests cancellation of the active operation and pauses the remaining jobs. It 
 
 ## Utilities and account/chat information
 
-### `.info [@username]`
-- Without a reply or username, shows information about the current account.
-- With `@username`, shows information about that user.
-- When replying to a message, inspects that message, including sender/chat/message details and available text/media metadata.
-
 ### `.id`
 Shows the current chat ID and message ID; when replying, also shows available sender and forwarding IDs.
 
@@ -142,18 +134,7 @@ Displays container CPU/RAM information, app-directory footprint, temporary-folde
 - `.storage`: shows filesystem totals/free space, a 150 MiB monitoring reserve, temporary-folder size/file count, and a health label.
 - `.storage reserve`: explains the configured monitoring reserve.
 - The old `.storage jobs` subcommand has been removed; use `.jobs` instead.
-- The old `.storage clean` subcommand has been removed; use `.clear_storage` for temporary-file cleanup.
 - Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
-
-### `.clear_storage`
-Legacy cleanup command. Deletes items inside the bot's `temp/` directory when no tracked operation is active. It is a destructive cleanup operation; users should understand that temporary files in that directory are removed.
-
-### `.del`
-- Reply to a message and send `.del` to delete the replied-to message.
-- Delete a range with `.del <chat_id> <start_id> <end_id>`.
-- Example: `.del -100123456789 20 30`.
-- Maximum range: 5,000 message IDs per request.
-- This is destructive. The user must run it themselves and verify the chat ID and range.
 
 ## Language and AI utilities
 
@@ -164,12 +145,6 @@ Reply to a text or caption message.
 - Current implementation translates text/captions only; it does not download media or perform OCR.
 - Input limit: 4,500 characters.
 - Uses the online MyMemory service; its free daily quota can be exhausted.
-
-### `.tts [lang] <text>`
-Converts text to speech using gTTS.
-- Example: `.tts en Hello there`.
-- Can also reply to a text message and send `.tts` (default language: English) or `.tts ru`.
-- Requires the gTTS package and network access.
 
 ### `.ai`
 AI chat and assistant knowledge.
@@ -188,9 +163,7 @@ AI chat and assistant knowledge.
 ### `.help`
 Shows the user-facing command list and bot version.
 
-The current help text lists these command names:
-`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `jobs`, `pausejobs`, `startjobs`, `clearjobs`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
-No legacy command aliases remain.
+The current help text lists the implemented commands. Removed commands must not be presented as available.
 
 ## Accuracy rules for JustaBot AI
 
