@@ -19,6 +19,7 @@ from ai.manager import (
     generate as ai_generate,
     reset_history as ai_reset_history,
     status_text as ai_status_text,
+    has_preference as ai_has_preference,
 )
 
 P = Config.CMD_PREFIX
@@ -252,8 +253,10 @@ async def cmd_ai(client, msg: Message):
     replied = msg.reply_to_message
     if media_message is None and replied:
         media_message = replied if _media_details(replied) else None
-    if not prompt and replied and media_message is None:
-        prompt = _message_prompt(replied)
+    if replied and media_message is None:
+        replied_text = _message_prompt(replied)
+        if replied_text:
+            prompt = (replied_text + "\n\n" + prompt).strip() if prompt else replied_text
 
     media_info = _media_details(media_message) if media_message else None
     # Text questions use the multi-provider manager. Gemini's tools path is reserved
@@ -268,7 +271,7 @@ async def cmd_ai(client, msg: Message):
             await msg.edit(ai_status_text(), parse_mode=ParseMode.HTML)
             return
 
-        wants_gemini_tools = bool(Config.GEMINI_API_KEY) and bool(
+        wants_gemini_tools = (not ai_has_preference(msg.chat.id)) and bool(Config.GEMINI_API_KEY) and bool(
             re.search(r"\b(search|research|latest|current|today|news|browse|look up)\b|https?://", prompt, re.I)
         )
         if not wants_gemini_tools:
@@ -283,7 +286,7 @@ async def cmd_ai(client, msg: Message):
                 chunks = _split_text(answer)
                 await msg.edit(
                     chunks[0] + f"\n\nvia {result['provider']} · {result['model']}",
-                    parse_mode=None,
+                    parse_mode=ParseMode.DISABLED,
                     disable_web_page_preview=True,
                 )
                 for chunk in chunks[1:]:
