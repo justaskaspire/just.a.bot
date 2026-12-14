@@ -7,8 +7,10 @@ import os
 import time
 from pathlib import Path
 
+from config import Config
+
 APP_DIR = Path.cwd()
-STORAGE_LIMIT_BYTES = int(os.getenv("BOTKEEP_STORAGE_LIMIT_BYTES", str(1024 ** 3)))
+STORAGE_LIMIT_BYTES = Config.BOTKEEP_STORAGE_LIMIT_BYTES
 
 _cpu_previous = None
 _storage_cache = (0.0, 0, 0)
@@ -153,3 +155,9 @@ def resource_line():
         f"FREE { _fmt_bytes(storage_free) } | "
         f"RAM {ram_text}</blockquote>"
     )
+
+
+def storage_headroom_bytes():
+    """Estimated remaining Botkeep allocation, not host filesystem free space."""
+    used, _ = _storage_usage()
+    return max(0, STORAGE_LIMIT_BYTES - used)
