@@ -8,6 +8,7 @@ from pyrogram.errors import FloodWait
 from bot import app
 from config import Config
 from utils.p3_policy import should_auto_copy as _should_auto_copy
+from utils.auto_copy import copy_media_if_allowed
 
 
 SOURCE_CHAT_IDS = tuple(Config.AUTO_COPY_SOURCE_CHAT_IDS)
@@ -25,7 +26,7 @@ async def send_copychanne(client, message: Message):
     if not should_auto_copy(source_chat_id, DESTINATION_CHAT_ID, source_chat_id):
         return
     try:
-        await message.copy(chat_id=DESTINATION_CHAT_ID)
+        await copy_media_if_allowed(client, message, DESTINATION_CHAT_ID, SOURCE_CHAT_IDS)
     except FloodWait as exc:
         await asyncio.sleep(exc.value)
         try:
