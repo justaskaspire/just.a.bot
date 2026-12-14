@@ -117,7 +117,7 @@ def status_text(chat_id=None):
 def _headers(name, key):
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     if name == "gemini":
-        headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
+        headers = gemini_api_headers(key)
     if name == "openrouter":
         headers.update({"HTTP-Referer": "https://github.com/justaskaspire/just.a.bot", "X-Title": "just.a.bot"})
     return headers
