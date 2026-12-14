@@ -82,11 +82,11 @@ def _memory_counters():
         return None, None
 
 
-def _storage_usage():
+def _storage_usage(force=False):
     global _storage_cache
     now = time.monotonic()
     cached_at, cached_used, cached_files = _storage_cache
-    if now - cached_at < 10:
+    if not force and now - cached_at < 10:
         return cached_used, cached_files
 
     used = files = 0
@@ -159,5 +159,5 @@ def resource_line():
 
 def storage_headroom_bytes():
     """Estimated remaining Botkeep allocation, not host filesystem free space."""
-    used, _ = _storage_usage()
+    used, _ = _storage_usage(force=True)
     return max(0, STORAGE_LIMIT_BYTES - used)
