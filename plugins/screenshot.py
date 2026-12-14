@@ -11,6 +11,7 @@ from pyrogram import filters
 from pyrogram.types import InputMediaPhoto, Message
 
 from bot import app
+from utils.ffmpeg_runner import stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
@@ -318,6 +319,7 @@ async def cmd_screenshot(client, msg: Message):
         except Exception:
             pass
     except Exception as exc:
+        await stop_process(process)
         try:
             await status.edit(f"❌ Screenshot failed: `{str(exc)[:700]}`")
         except Exception:
