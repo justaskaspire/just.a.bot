@@ -182,7 +182,7 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         state["filename"] = Path(data.get("filename") or "").name
 
     def drm_filter(info, *, incomplete=False):
-        if info and info.get("has_drm") is True:
+        if is_drm_protected(info):
             return "DRM-protected media is not supported; only accessible, non-DRM media can be downloaded."
         return None
 
