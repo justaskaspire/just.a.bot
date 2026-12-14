@@ -134,7 +134,6 @@ Displays container CPU/RAM information, app-directory footprint, temporary-folde
 - `.storage`: shows filesystem totals/free space, a 150 MiB monitoring reserve, temporary-folder size/file count, and a health label.
 - `.storage reserve`: explains the configured monitoring reserve.
 - The old `.storage jobs` subcommand has been removed; use `.jobs` instead.
-- The old `.storage clean` subcommand has been removed; 
 - Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
 
 ## Language and AI utilities
