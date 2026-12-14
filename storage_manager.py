@@ -64,7 +64,7 @@ def _dashboard():
     limit = max(1, STORAGE_LIMIT_BYTES)
     available = max(0, limit - used)
     free_above_reserve = max(0, available - RESERVE_BYTES)
-    percent = min(100.0, used / limit * 100)
+    percent = used / limit * 100
 
     if available <= RESERVE_BYTES:
         health = "🔴 CRITICAL — at or below safety reserve"
