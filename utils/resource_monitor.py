@@ -127,47 +127,7 @@ def resource_line():
     storage_free = max(0, storage_limit - storage_used)
     return (
         f"<blockquote>CPU: {cpu_text} | "
-        f"FREE { fmt_bytes(storage_free) } | "
-        f"RAM {ram_text}</blockquote>"
-    )
-
-
-def storage_headroom_bytes():
-    """Estimated remaining Botkeep allocation, not host filesystem free space."""
-    used, _ = _storage_usage(force=True)
-    return max(0, STORAGE_LIMIT_BYTES - used)def resource_line():
-    """Return a compact, container-only CPU/RAM/storage line for status UIs."""
-    global _cpu_previous
-    now = time.monotonic()
-    usage, cpu_limit = _cpu_counters()
-    cpu_text = "N/A"
-    if usage is not None:
-        if _cpu_previous is not None:
-            old_usage, old_time = _cpu_previous
-            elapsed = max(0.001, now - old_time)
-            cpu_seconds = max(0, usage - old_usage) / 1_000_000
-            if cpu_limit:
-                cpu_text = f"{cpu_seconds / elapsed / cpu_limit * 100:.1f}%"
-            else:
-                cpu_text = f"{cpu_seconds / elapsed * 100:.1f}% of 1 core"
-        else:
-            cpu_text = "sampling..."
-        _cpu_previous = (usage, now)
-
-    ram_used, ram_limit = _memory_counters()
-    if ram_used is None:
-        ram_text = "N/A"
-    elif ram_limit:
-        ram_text = f"{fmt_bytes(ram_used)}/{fmt_bytes(ram_limit)} ({min(100, ram_used / ram_limit * 100):.1f}%)"
-    else:
-        ram_text = f"{fmt_bytes(ram_used)} (limit unavailable)"
-
-    storage_used, _ = _storage_usage()
-    storage_limit = max(1, STORAGE_LIMIT_BYTES)
-    storage_free = max(0, storage_limit - storage_used)
-    return (
-        f"<blockquote>CPU: {cpu_text} | "
-        f"FREE { fmt_bytes(storage_free) } | "
+        f"FREE {fmt_bytes(storage_free)} | "
         f"RAM {ram_text}</blockquote>"
     )
 
