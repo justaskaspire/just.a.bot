@@ -20,6 +20,16 @@ from utils.helpers import get_media_info, safe_filename
 from utils.progress import fmt_bytes, progress_cb
 
 P = Config.CMD_PREFIX
+
+
+def _delete_later(message, delay=8):
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
@@ -298,8 +308,7 @@ async def cmd_cut(client, msg: Message):
             await process.wait()
         try:
             await status.edit("🛑 Video cutting cancelled.")
-            await asyncio.sleep(3)
-            await status.delete()
+            _delete_later(status, 3)
         except Exception:
             pass
     except Exception as exc:
@@ -307,6 +316,7 @@ async def cmd_cut(client, msg: Message):
             await status.edit(f"❌ Cut failed: {str(exc)[:700]}")
         except Exception:
             pass
+        raise
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
