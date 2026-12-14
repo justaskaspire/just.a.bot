@@ -9,6 +9,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from config import Config
 from utils.jobs import jobs_job
 from utils.helpers import get_media_info
@@ -70,7 +71,7 @@ async def cmd_streamcompress(client, msg: Message):
         return
 
     # Input is streamed from Telegram; only the encoded output needs local disk.
-    free_disk = psutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     if free_disk < RESERVE_BYTES + 50 * 1024 * 1024:
         await client.send_message(
             dest,
@@ -156,7 +157,7 @@ async def cmd_streamcompress(client, msg: Message):
                     progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
                     elapsed = time.monotonic() - started
                     out_size = output_path.stat().st_size if output_path.exists() else 0
-                    if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
+                    if storage_headroom_bytes() < RESERVE_BYTES:
                         raise RuntimeError("Storage safety reserve reached during encoding.")
                     await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
 
@@ -178,7 +179,7 @@ async def cmd_streamcompress(client, msg: Message):
                     "This MP4 needs a seekable input, but its size is unknown; "
                     "cannot safely reserve disk for the fallback."
                 )
-            free_disk = psutil.disk_usage(str(TEMP)).free
+            free_disk = storage_headroom_bytes()
             required_free = total + RESERVE_BYTES + 50 * 1024 * 1024
             if free_disk < required_free:
                 raise RuntimeError(
@@ -233,7 +234,7 @@ async def cmd_streamcompress(client, msg: Message):
             downloaded = input_path.stat().st_size
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg produced no output.")
-        if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
+        if storage_headroom_bytes() < RESERVE_BYTES:
             raise RuntimeError("Storage reserve reached; output was not uploaded.")
 
         output_size = output_path.stat().st_size
