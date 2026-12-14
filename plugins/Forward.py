@@ -66,8 +66,6 @@ async def _forward_without_cite(client, chat_id: int, from_chat_id: int, msg_id:
     except FloodWait as e:
         # Telegram pide esperar
         wait_time = e.value
-        if wait_time > 60:
-            wait_time = 60
         await _wait_with_backoff(wait_time)
         return False, wait_time
         
@@ -91,8 +89,6 @@ async def _forward_with_cite(client, chat_id: int, from_chat_id: int, msg_id: in
         
     except FloodWait as e:
         wait_time = e.value
-        if wait_time > 60:
-            wait_time = 60
         await _wait_with_backoff(wait_time)
         return False, wait_time
         
