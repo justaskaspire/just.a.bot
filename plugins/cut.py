@@ -233,16 +233,18 @@ async def cmd_cut(client, msg: Message):
         async def report_cut_progress(elapsed_us, now):
             percent = min(99.0, max(0.0, elapsed_us / max(clip_duration * 1_000_000, 1) * 100))
             await status.edit(
-                "✂️ Cutting video...\\n"
-                f"Progress: {percent:.1f}%\\n"
-                f"Range: {_time_label(start)} → {_time_label(end)}\\n"
+                "✂️ Cutting video...\n"
+                f"Progress: {percent:.1f}%\n"
+                f"Range: {_time_label(start)} → {_time_label(end)}\n"
                 "Mode: stream copy (no re-encoding)"
             )
 
         return_code, _ = await run_ffmpeg_process(
             process, user_id, timeout_seconds=3600,
             progress_callback=report_cut_progress, progress_interval=3,
-        )\n\n        if return_code != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+        )
+
+        if return_code != 0 or not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg could not create the MP4 clip using stream copy. The source codec/container may not be compatible.")
 
         if is_cancelled(user_id):
