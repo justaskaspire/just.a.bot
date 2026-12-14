@@ -226,6 +226,8 @@ async def cmd_streamcompress(client, msg: Message):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
+            fallback_started = time.monotonic()
+            fallback_last_edit = 0.0
             while True:
                 if is_cancelled(user_id):
                     await stop_process(process)
@@ -236,6 +238,20 @@ async def cmd_streamcompress(client, msg: Message):
                     continue
                 if not line:
                     break
+                if line.startswith(b"out_time_ms="):
+                    now = time.monotonic()
+                    if now - fallback_last_edit >= 3:
+                        fallback_last_edit = now
+                        try:
+                            out_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
+                        except (ValueError, IndexError):
+                            out_us = 0
+                        progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
+                        out_size = output_path.stat().st_size if output_path.exists() else 0
+                        await safe_edit(
+                            status,
+                            _status(progress, now - fallback_started, out_size, downloaded, total)
+                        )
             await process.wait()
             if process.returncode != 0:
                 raise RuntimeError("FFmpeg could not process this MP4 even with a seekable input.")
