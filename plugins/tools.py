@@ -12,6 +12,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.status import command_status
 
 
 P = Config.CMD_PREFIX
@@ -27,6 +28,7 @@ async def _respond(client, chat_id: int, text: str, delay: int = 8):
 
 # ── .tts ──────────────────────────────────────────────────────────────────────
 @app.on_message(filters.me & filters.command("tts", prefixes=P))
+@command_status("Text-to-speech", "🎙️ Generating voice audio")
 async def cmd_tts(client, msg: Message):
     args = msg.text.split(None, 2)
     await msg.delete()

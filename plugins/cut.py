@@ -11,6 +11,7 @@ from pyrogram.types import Message
 
 from bot import app
 from utils.jobs import jobs_job
+from utils.status import update_status
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, get_phase, is_cancelled, set_phase, start_phase,
@@ -168,6 +169,7 @@ async def cmd_cut(client, msg: Message):
     process = None
 
     try:
+        await update_status(msg, "📥 Downloading source video")
         start_phase(user_id, "downloading")
         downloaded = await client.download_media(
             source,
@@ -192,6 +194,7 @@ async def cmd_cut(client, msg: Message):
             )
 
         clip_duration = end - start
+        await update_status(msg, "✂️ Inspecting timestamps and cutting video")
         set_phase(user_id, "cutting")
         await status.edit(
             "✂️ Cutting video...\n"
@@ -260,6 +263,7 @@ async def cmd_cut(client, msg: Message):
             raise OperationCancelled()
 
         output_size = output_path.stat().st_size
+        await update_status(msg, "⬆️ Uploading cut video")
         set_phase(user_id, "uploading")
         await status.edit(
             "⬆️ Uploading cut video...\n"

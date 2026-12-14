@@ -12,6 +12,7 @@ from pyrogram.types import Message
 
 from bot import app
 from utils.jobs import jobs_job
+from utils.status import update_status
 from config import Config
 from utils.cancel_state import (
     OperationCancelled,
@@ -145,6 +146,7 @@ async def cmd_split(client, msg: Message):
         if size and free_disk < required:
             raise RuntimeError("Not enough free disk space to download and split this video safely.")
 
+        await update_status(msg, "📥 Downloading source video")
         start_phase(user_id, "downloading")
         t0 = time.time()
         last = [0.0]
@@ -169,6 +171,7 @@ async def cmd_split(client, msg: Message):
 
         # Stream copy avoids re-encoding, so the source video/audio quality is retained.
         # Segment boundaries are keyframe-aligned and can differ slightly from exact minute marks.
+        await update_status(msg, "🔬 Inspecting duration and splitting video")
         set_phase(user_id, "splitting")
         await status.edit(
             "✂️ Splitting video...\n"
@@ -239,6 +242,7 @@ async def cmd_split(client, msg: Message):
         if not parts:
             raise RuntimeError("FFmpeg finished but did not create any video clips.")
 
+        await update_status(msg, "⬆️ Uploading split video parts")
         set_phase(user_id, "uploading")
         await status.edit(f"⬆️ Uploading {len(parts)} clips to Telegram...")
         for index, part in enumerate(parts, 1):

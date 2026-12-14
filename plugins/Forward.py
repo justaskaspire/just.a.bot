@@ -26,6 +26,7 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.helpers import parse_tg_url
+from utils.status import command_status
 
 P = Config.CMD_PREFIX
 MAX_FORWARD = 200  # Keep the implementation aligned with the documented batch limit
@@ -107,6 +108,7 @@ def _format_progress(current: int, total: int, elapsed: float, success: int, fai
 # ══════════════════════════════════════════════════════════════════════════════
 
 @app.on_message(filters.me & filters.command("ren", prefixes=P))
+@command_status("Message copy", "📤 Copying Telegram messages")
 async def cmd_rename_forward(client, msg: Message):
     """
     Reenvía mensajes SIN citar la fuente original.
@@ -237,6 +239,7 @@ async def cmd_rename_forward(client, msg: Message):
 # ══════════════════════════════════════════════════════════════════════════════
 
 @app.on_message(filters.me & filters.command("renfull", prefixes=P))
+@command_status("Message forwarding", "📤 Forwarding Telegram messages")
 async def cmd_forward_with_cite(client, msg: Message):
     """
     Reenvía mensajes INCLUYENDO la cita de la fuente original.

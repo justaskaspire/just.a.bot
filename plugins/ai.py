@@ -13,6 +13,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.status import start_status, clear_status
 from ai.manager import (
     SYSTEM_PROMPT as AI_BASE_SYSTEM_PROMPT,
     generate as ai_generate,
@@ -260,11 +261,14 @@ async def cmd_ai(client, msg: Message):
             re.search(r"\b(search|research|latest|current|today|news|browse|look up)\b|https?://", prompt, re.I)
         )
         if not wants_gemini_tools:
+            status = await start_status(client, msg, "AI response")
+            await status.update("🤖 Thinking", "Sending your prompt to the configured AI provider.")
             await msg.edit("🤖 Thinking...")
             typing_task = asyncio.create_task(_typing_loop(client, msg.chat.id))
             try:
                 result = await ai_generate(msg.chat.id, prompt)
                 answer = result["text"]
+                await status.update("🧠 Preparing response", "The AI provider returned an answer.")
                 chunks = _split_text(answer)
                 await msg.edit(
                     chunks[0] + f"\n\nvia {result['provider']} · {result['model']}",
@@ -276,7 +280,9 @@ async def cmd_ai(client, msg: Message):
                         msg.chat.id, chunk, reply_to_message_id=msg.id,
                         parse_mode=None, disable_web_page_preview=True,
                     )
+                await status.finish("AI response is ready.")
             except Exception as exc:
+                await status.fail(exc)
                 print(f"[AI Manager] {type(exc).__name__}: {exc}", flush=True)
                 await msg.edit(f"❌ {str(exc)[:900]}", parse_mode=None)
             finally:
@@ -285,6 +291,7 @@ async def cmd_ai(client, msg: Message):
                     await typing_task
                 except asyncio.CancelledError:
                     pass
+                clear_status(msg)
             return
 
     if not prompt and not media_info:
@@ -312,6 +319,11 @@ async def cmd_ai(client, msg: Message):
             "document": "Read and summarize this document. Highlight its important information.",
         }.get(kind, "Analyze the attached media.")
 
+    status = await start_status(client, msg, "AI research and analysis")
+    await status.update(
+        "📥 Inspecting attachment" if media_info else "🔎 Researching / thinking",
+        "Preparing the request for Gemini." if media_info else "Checking the prompt and selecting the research path.",
+    )
     await msg.edit("🤖 Analyzing..." if media_info else "🤖 Thinking...")
     typing_task = asyncio.create_task(_typing_loop(client, msg.chat.id))
     timeout = aiohttp.ClientTimeout(total=150, connect=20)
@@ -329,6 +341,7 @@ async def cmd_ai(client, msg: Message):
                     mime_type.startswith(SUPPORTED_MIME_PREFIXES)
                     or mime_type in SUPPORTED_DOCUMENT_MIMES
                 ):
+                    await status.fail("Unsupported attachment format.")
                     await msg.edit(
                         f"❌ This document format is not supported by .ai yet.\n"
                         f"Detected type: <code>{mime_type}</code>"
@@ -338,8 +351,10 @@ async def cmd_ai(client, msg: Message):
                 with tempfile.TemporaryDirectory(prefix="justabot_ai_") as temp_dir:
                     target = os.path.join(temp_dir, "media" + extension)
                     try:
+                        await status.update("📥 Downloading media", "Retrieving the replied Telegram attachment.")
                         media_path = await _download_media(client, media_message, target)
                     except ValueError as exc:
+                        await status.fail(exc)
                         await msg.edit(f"❌ {exc}")
                         return
 
@@ -361,6 +376,7 @@ async def cmd_ai(client, msg: Message):
                         "tools": [{"google_search": {}}, {"url_context": {}}],
                         "generationConfig": {"maxOutputTokens": 900},
                     }
+                    await status.update("🧠 Inspecting media", "Sending the downloaded attachment to Gemini for analysis.")
                     data = await _request_gemini(session, headers, payload)
 
                 candidates = data.get("candidates") or []
@@ -385,6 +401,7 @@ async def cmd_ai(client, msg: Message):
                         + (str(feedback)[:100] or "unknown")
                     )
             else:
+                await status.update("🔎 Searching / inspecting", "Gemini is using Google Search or URL Context when relevant.")
                 answer = await _request_interactions(session, headers, prompt)
 
         chunks = _split_text(answer)
@@ -401,14 +418,19 @@ async def cmd_ai(client, msg: Message):
                 parse_mode=None,
                 disable_web_page_preview=True,
             )
+        await status.finish("Analysis complete; answer sent.")
 
     except asyncio.TimeoutError:
+        await status.fail("Gemini request timed out.")
         await msg.edit("⌛ Gemini request timed out. Please try again.")
     except aiohttp.ClientError:
+        await status.fail("Could not connect to Google Gemini.")
         await msg.edit("❌ Could not connect to Google Gemini. Check the hosting network.")
     except RuntimeError as exc:
+        await status.fail(exc)
         await msg.edit(f"❌ {str(exc)[:900]}")
     except Exception as exc:
+        await status.fail(exc)
         print(f"[AI] Unexpected error: {type(exc).__name__}: {exc}", flush=True)
         try:
             await msg.edit("❌ An unexpected error occurred while processing the AI request.")
@@ -420,3 +442,4 @@ async def cmd_ai(client, msg: Message):
             await typing_task
         except asyncio.CancelledError:
             pass
+        clear_status(msg)

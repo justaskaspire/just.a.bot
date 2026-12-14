@@ -12,6 +12,7 @@ from pyrogram.types import InputMediaPhoto, Message
 
 from bot import app
 from utils.jobs import jobs_job
+from utils.status import update_status
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, get_phase, is_cancelled, set_phase, start_phase,
@@ -165,6 +166,7 @@ async def cmd_screenshot(client, msg: Message):
     process = None
 
     try:
+        await update_status(msg, "📥 Downloading source video")
         start_phase(user_id, "downloading")
         downloaded = await client.download_media(
             source,
@@ -192,6 +194,7 @@ async def cmd_screenshot(client, msg: Message):
         else:
             timestamps = _frame_times(duration, count)
 
+        await update_status(msg, "🔬 Inspecting video and selecting frames")
         set_phase(user_id, "extracting")
         await status.edit(
             f"🎞 Extracting {len(timestamps)} screenshot(s)...\n"
@@ -245,6 +248,7 @@ async def cmd_screenshot(client, msg: Message):
         if is_cancelled(user_id):
             raise OperationCancelled()
 
+        await update_status(msg, "⬆️ Uploading screenshots")
         set_phase(user_id, "uploading")
         await status.edit(f"⬆️ Uploading {len(images)} screenshot(s) to Telegram...")
 

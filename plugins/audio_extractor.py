@@ -11,6 +11,7 @@ from pyrogram.types import Message
 
 from bot import app
 from utils.jobs import jobs_job
+from utils.status import update_status
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
@@ -150,6 +151,7 @@ async def cmd_extract_audio(client, msg: Message):
     input_path = work_dir / f"original{input_suffix}"
     output_path = work_dir / f"extracted.{fmt}"
     status = await client.send_message(dest, "⬇️ Downloading video...")
+    await update_status(msg, "📥 Downloading source video")
     start_phase(user_id, "downloading")
     process = None
 
@@ -176,6 +178,7 @@ async def cmd_extract_audio(client, msg: Message):
                 f"currently free: {free_now / (1024 ** 2):.2f} MB."
             )
 
+        await update_status(msg, "🎧 Inspecting audio stream", "Reading duration and estimating output size.")
         set_phase(user_id, "extracting")
         started = time.monotonic()
         await safe_edit(status, _status(0, 0, 0, target, fmt))
@@ -218,6 +221,7 @@ async def cmd_extract_audio(client, msg: Message):
             raise RuntimeError("FFmpeg did not create a valid audio file.")
 
         actual_output = output_path.stat().st_size
+        await update_status(msg, "⬆️ Uploading extracted audio")
         set_phase(user_id, "uploading")
         await safe_edit(status, 
             f"⬆️ Uploading {fmt.upper()} audio...\n"

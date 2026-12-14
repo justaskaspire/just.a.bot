@@ -24,6 +24,7 @@ from pyrogram.types import Message
 
 from bot import app
 from utils.jobs import jobs_job
+from utils.status import update_status
 from config import Config
 from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar, fmt_speed
 from utils.helpers import (
@@ -531,6 +532,7 @@ async def cmd_get(client, msg: Message):
                 custom_name = f"{args[1].strip()} {args[2].strip()}"
 
     # ── Resolve source message ────────────────────────────────────────────────
+    await update_status(msg, "🔎 Resolving Telegram message", "Checking the link or replied message.")
     source = None
 
     if url_arg:
@@ -583,6 +585,7 @@ async def cmd_get(client, msg: Message):
         await asyncio.sleep(6); await note.delete(); return
 
     # Post status message and start
+    await update_status(msg, "📥 Preparing Telegram download", "Source message found; checking its media details.")
     status = await client.send_message(dest, "🔍 **Analyzing message...**")
     await _download_and_send(
         client, source, dest, status,
@@ -631,6 +634,7 @@ async def cmd_batch(client, msg: Message):
     total = min(end_id - start_id + 1, MAX_R)
     ids   = list(range(start_id, start_id + total))
 
+    await update_status(msg, "📥 Starting batch download", f"Preparing {total} Telegram messages.")
     status = await client.send_message(
         dest,
         f"**Batch download**\n\n"

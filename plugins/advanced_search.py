@@ -16,6 +16,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.status import command_status, start_status, clear_status
 
 P = Config.CMD_PREFIX
 DB_PATH = Path("data/search_index.sqlite3")
@@ -257,6 +258,7 @@ def _indexed_render(row):
 
 
 @app.on_message(filters.me & filters.command(["search", "find"], prefixes=P))
+@command_status("Telegram search", "🔎 Searching Telegram dialogs")
 async def cmd_search(client, msg: Message):
     raw = (msg.text or "").split(None, 1)
     if len(raw) < 2:
@@ -371,6 +373,7 @@ async def cmd_search(client, msg: Message):
 
 
 @app.on_message(filters.me & filters.command(["media", "links", "files"], prefixes=P))
+@command_status("Media search", "🔎 Searching recent dialogs")
 async def cmd_media_search(client, msg: Message):
     command = (msg.command[0] if getattr(msg, "command", None) else "").lower()
     mapping = {"links": "url", "files": "document", "media": None}
@@ -479,8 +482,11 @@ async def cmd_index(client, msg: Message):
         except ValueError:
             await msg.edit(f"Index limit must be between 1 and {INDEX_MAX_LIMIT}.")
             return
+        status_ui = None
         try:
             chat = await client.get_chat(target)
+            status_ui = await start_status(client, msg, "Local search indexing")
+            await status_ui.update("📚 Indexing Telegram history", f"Reading up to {limit} recent messages from {escape(chat.title or str(chat.id))}.")
             await msg.edit(f"📚 Indexing up to {limit} recent messages from <b>{escape(chat.title or str(chat.id))}</b>…")
             db = _connect()
             count = 0
@@ -504,14 +510,22 @@ async def cmd_index(client, msg: Message):
                 total = db.execute("SELECT COUNT(*) FROM indexed_messages WHERE chat_id=?", (chat.id,)).fetchone()[0]
             finally:
                 db.close()
+            await status_ui.finish(f"Processed {count} messages; {total} are stored in the local index.")
+            clear_status(msg)
             await msg.edit(
                 f"✅ Indexed <b>{escape(chat.title or str(chat.id))}</b>\n"
                 f"New/updated messages processed: {count}\nTotal stored: {total}\n"
                 "Use .index status to inspect local storage."
             )
         except RPCError as exc:
+            if status_ui:
+                await status_ui.fail(exc)
+            clear_status(msg)
             await msg.edit(f"❌ Telegram could not index that chat: {escape(str(exc)[:200])}")
         except Exception as exc:
+            if status_ui:
+                await status_ui.fail(exc)
+            clear_status(msg)
             await msg.edit(f"❌ Indexing failed ({type(exc).__name__}): {escape(str(exc)[:180])}")
         return
     await msg.edit(
@@ -526,6 +540,7 @@ async def cmd_index(client, msg: Message):
 
 
 @app.on_message(filters.me & filters.command("duplicates", prefixes=P))
+@command_status("Duplicate inspection", "🔍 Inspecting the local search index")
 async def cmd_duplicates(client, msg: Message):
     parts = (msg.text or "").split()
     if len(parts) < 2:
