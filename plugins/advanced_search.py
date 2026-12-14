@@ -214,6 +214,7 @@ async def _search_chat(client, chat_id, query, media_filter, from_user, after, b
 
 def _indexed_search(query, chat_id=None, media_type=None, after=None, before=None, limit=PAGE_SIZE):
     db = _connect()
+    db.create_function("casefold", 1, lambda value: (value or "").casefold())
     try:
         where, params = [], []
         if chat_id is not None:
@@ -230,7 +231,7 @@ def _indexed_search(query, chat_id=None, media_type=None, after=None, before=Non
             params.append(before.isoformat())
         if query:
             # Literal substring matching; user-provided % and _ are not wildcards.
-            where.append("instr(lower(body), lower(?)) > 0")
+            where.append("instr(casefold(body), casefold(?)) > 0")
             params.append(query)
         sql = "SELECT * FROM indexed_messages"
         if where:
