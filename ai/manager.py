@@ -4,6 +4,8 @@ import os
 import time
 import aiohttp
 
+from utils.p3_policy import gemini_api_headers
+
 def _load_command_knowledge():
     """Load the repository-maintained command reference without adding dependencies."""
     path = os.path.join(
