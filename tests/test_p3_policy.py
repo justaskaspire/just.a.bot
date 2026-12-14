@@ -3,6 +3,7 @@ import unittest
 from utils.p3_policy import (
     gemini_api_headers,
     is_drm_protected,
+    is_telegram_content_protected,
     should_auto_copy,
 )
 
@@ -25,6 +26,13 @@ class P3PolicyTests(unittest.TestCase):
         self.assertFalse(is_drm_protected({"has_drm": False}))
         self.assertFalse(is_drm_protected({}))
         self.assertFalse(is_drm_protected(None))
+
+    def test_telegram_protected_content_is_never_downloaded(self):
+        class Message:
+            has_protected_content = True
+
+        self.assertTrue(is_telegram_content_protected(Message()))
+        self.assertFalse(is_telegram_content_protected(object()))
 
     def test_gemini_key_is_sent_in_header(self):
         headers = gemini_api_headers("test-secret")
