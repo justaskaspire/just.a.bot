@@ -65,7 +65,7 @@ def _compression_status(progress, elapsed, output_size):
         f"📦 Output so far: {fmt_bytes(output_size)}\n\n"
         f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
         f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
-        "🎬 Resolution: 640×360\n"
+        "🎬 Max 640×640 · original aspect ratio · no upscaling\n"
         "🎞 FPS: 23\n"
         "🎚 Quality: CRF 26\n"
         "🔊 Audio: AAC 60 kbps\n\n"
