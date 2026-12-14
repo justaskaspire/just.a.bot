@@ -6,9 +6,8 @@ import shutil
 import time
 from pathlib import Path
 
-import psutil
 from pyrogram import filters
-from pyrogram.types import InputMediaPhoto, Message
+from pyrogram.types import Message
 
 from bot import app
 from utils.ffmpeg_runner import stop_process
