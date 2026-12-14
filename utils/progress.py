@@ -3,6 +3,7 @@ import time
 import logging
 from utils.cancel_state import is_cancelled
 from utils.resource_monitor import resource_line
+from utils.formatting import fmt_bytes
 
 FILLED = "█"
 EMPTY  = "░"
@@ -10,21 +11,6 @@ BAR_W  = 10
 
 
 # ── Formatters ────────────────────────────────────────────────────────────────
-
-def fmt_bytes(n: float) -> str:
-    if n < 1024:
-        return f"{n:.0f} B"
-    n /= 1024
-    if n < 1024:
-        return f"{n:.1f} KB"
-    n /= 1024
-    if n < 1024:
-        return f"{n:.2f} MB"
-    n /= 1024
-    if n < 1024:
-        return f"{n:.2f} GB"
-    n /= 1024
-    return f"{n:.2f} TB"
 
 def fmt_speed(bps: float) -> str:
     if bps <= 0:
