@@ -8,6 +8,9 @@ class Config:
     API_HASH       = os.environ.get("API_HASH", "")
     SESSION_STRING = os.environ.get("SESSION_STRING", "")
     CMD_PREFIX     = os.environ.get("CMD_PREFIX", ".")
+    BOTKEEP_RAM_LIMIT_BYTES = int((os.environ.get("BOTKEEP_RAM_LIMIT_BYTES") or str(512 * 1024 ** 2)).strip() or str(512 * 1024 ** 2))
+    BOTKEEP_STORAGE_LIMIT_BYTES = int((os.environ.get("BOTKEEP_STORAGE_LIMIT_BYTES") or str(1024 ** 3)).strip() or str(1024 ** 3))
+    BOTKEEP_STORAGE_RESERVE_BYTES = int((os.environ.get("BOTKEEP_STORAGE_RESERVE_BYTES") or str(150 * 1024 ** 2)).strip() or str(150 * 1024 ** 2))
     # opcional 
     MAX_DL_SIZE_GB = float((os.environ.get("MAX_DL_SIZE_GB") or "4").strip() or "4")
     MAX_DL_BYTES   = int(MAX_DL_SIZE_GB * 1024 ** 3)
