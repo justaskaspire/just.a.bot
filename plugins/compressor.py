@@ -148,7 +148,7 @@ async def cmd_compress(client, msg: Message):
         encode_started = time.monotonic()
         await safe_edit(status, _compression_status(0, 0, 0))
 
-        video_filter = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23"
+        video_filter = "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=23"
         args = [
             ffmpeg, "-y", "-i", str(actual_input),
             "-map", "0:v:0", "-vf", video_filter,
