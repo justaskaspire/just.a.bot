@@ -17,7 +17,6 @@ Características:
 """
 import asyncio
 import time
-import random
 from typing import Optional, Tuple
 
 from pyrogram import filters
@@ -50,51 +49,37 @@ async def _wait_with_backoff(wait_time: int) -> None:
 
 
 async def _forward_without_cite(client, chat_id: int, from_chat_id: int, msg_id: int) -> Tuple[bool, Optional[int]]:
-    """
-    Reenvía un mensaje sin citar la fuente.
-    Retorna (éxito, tiempo_de_espera_si_hubo_flood)
-    """
-    try:
-        # copy_message copia el contenido sin citar la fuente
-        await client.copy_message(
-            chat_id=chat_id,
-            from_chat_id=from_chat_id,
-            message_id=msg_id
-        )
-        return True, None
-        
-    except FloodWait as e:
-        # Telegram pide esperar
-        wait_time = e.value
-        await _wait_with_backoff(wait_time)
-        return False, wait_time
-        
-    except Exception as e:
-        print(f"❌ Error forwarding message {msg_id}: {e}")
-        return False, None
+    """Copy a message without source attribution, retrying after Telegram FloodWait."""
+    while True:
+        try:
+            await client.copy_message(
+                chat_id=chat_id,
+                from_chat_id=from_chat_id,
+                message_id=msg_id,
+            )
+            return True, None
+        except FloodWait as exc:
+            await _wait_with_backoff(exc.value)
+        except Exception as exc:
+            print(f"Error copying message {msg_id}: {exc}")
+            return False, None
 
 
 async def _forward_with_cite(client, chat_id: int, from_chat_id: int, msg_id: int) -> Tuple[bool, Optional[int]]:
-    """
-    Reenvía un mensaje INCLUYENDO la cita de la fuente.
-    """
-    try:
-        # forward_messages mantiene la cita original
-        await client.forward_messages(
-            chat_id=chat_id,
-            from_chat_id=from_chat_id,
-            message_ids=msg_id
-        )
-        return True, None
-        
-    except FloodWait as e:
-        wait_time = e.value
-        await _wait_with_backoff(wait_time)
-        return False, wait_time
-        
-    except Exception as e:
-        print(f"❌ Error forwarding message {msg_id}: {e}")
-        return False, None
+    """Forward a message with source attribution, retrying after Telegram FloodWait."""
+    while True:
+        try:
+            await client.forward_messages(
+                chat_id=chat_id,
+                from_chat_id=from_chat_id,
+                message_ids=msg_id,
+            )
+            return True, None
+        except FloodWait as exc:
+            await _wait_with_backoff(exc.value)
+        except Exception as exc:
+            print(f"Error forwarding message {msg_id}: {exc}")
+            return False, None
 
 
 def _format_progress(current: int, total: int, elapsed: float, success: int, failed: int) -> str:
@@ -200,7 +185,6 @@ async def cmd_rename_forward(client, msg: Message):
     failed = 0
     start_time = time.time()
     last_status_update = time.time()
-    consecutive_floods = 0
     
     # Reenviar mensajes uno por uno
     for i, msg_id in enumerate(range(start_id, start_id + total), 1):
@@ -211,16 +195,8 @@ async def cmd_rename_forward(client, msg: Message):
         
         if success_flag:
             success += 1
-            consecutive_floods = 0  # Resetear contador de floods
         else:
             failed += 1
-            if wait_time:
-                consecutive_floods += 1
-                # Si hay muchos floods seguidos, esperar más tiempo
-                if consecutive_floods >= 3:
-                    extra_wait = random.randint(15, 30)
-                    print(f"Multiple flood waits detected; extra pause of {extra_wait}s")
-                    await asyncio.sleep(extra_wait)
         
         # Actualizar progreso cada segundos o al completar
         now = time.time()
