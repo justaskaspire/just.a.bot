@@ -9,7 +9,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
-from utils.ffmpeg_runner import stop_process
+from utils.ffmpeg_runner import run_ffmpeg_process, stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from config import Config
 from utils.jobs import jobs_job
@@ -158,33 +158,18 @@ async def cmd_streamcompress(client, msg: Message):
 
         producer = asyncio.create_task(feed_telegram_stream())
         set_phase(user_id, "compressing")
-        last_edit = 0.0
-        while True:
-            try:
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-            except asyncio.TimeoutError:
-                if is_cancelled(user_id):
-                    await stop_process(process)
-                    raise OperationCancelled()
-                continue
-            if not line:
-                break
-            if is_cancelled(user_id):
-                raise OperationCancelled()
-            if line.startswith(b"out_time_ms="):
-                now = time.monotonic()
-                if now - last_edit >= 3:
-                    last_edit = now
-                    try:
-                        out_us = int(line.decode().strip().split("=", 1)[1] or 0)
-                    except (ValueError, IndexError):
-                        out_us = 0
-                    progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
-                    elapsed = time.monotonic() - started
-                    out_size = output_path.stat().st_size if output_path.exists() else 0
-                    if storage_headroom_bytes() < RESERVE_BYTES:
-                        raise RuntimeError("Storage safety reserve reached during encoding.")
-                    await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
+        async def report_stream_progress(out_us, now):
+            progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
+            elapsed = now - started
+            out_size = output_path.stat().st_size if output_path.exists() else 0
+            if storage_headroom_bytes() < RESERVE_BYTES:
+                raise RuntimeError("Storage safety reserve reached during encoding.")
+            await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
+
+        return_code, _ = await run_ffmpeg_process(
+            process, user_id, timeout_seconds=3600,
+            progress_callback=report_stream_progress, progress_interval=3,
+        )
 
         # FFmpeg may reject MP4 streams that need random access. In that case,
         # retry from a temporary seekable file, but only when disk headroom is known.
@@ -227,33 +212,20 @@ async def cmd_streamcompress(client, msg: Message):
                 stderr=asyncio.subprocess.DEVNULL,
             )
             fallback_started = time.monotonic()
-            fallback_last_edit = 0.0
-            while True:
-                if is_cancelled(user_id):
-                    await stop_process(process)
-                    raise OperationCancelled()
-                try:
-                    line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-                except asyncio.TimeoutError:
-                    continue
-                if not line:
-                    break
-                if line.startswith(b"out_time_ms="):
-                    now = time.monotonic()
-                    if now - fallback_last_edit >= 3:
-                        fallback_last_edit = now
-                        try:
-                            out_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
-                        except (ValueError, IndexError):
-                            out_us = 0
-                        progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
-                        out_size = output_path.stat().st_size if output_path.exists() else 0
-                        await safe_edit(
-                            status,
-                            _status(progress, now - fallback_started, out_size, downloaded, total)
-                        )
-            await process.wait()
-            if process.returncode != 0:
+
+            async def report_fallback_progress(out_us, now):
+                progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
+                out_size = output_path.stat().st_size if output_path.exists() else 0
+                await safe_edit(
+                    status,
+                    _status(progress, now - fallback_started, out_size, downloaded, total)
+                )
+
+            return_code, _ = await run_ffmpeg_process(
+                process, user_id, timeout_seconds=3600,
+                progress_callback=report_fallback_progress, progress_interval=3,
+            )
+            if return_code != 0:
                 raise RuntimeError("FFmpeg could not process this MP4 even with a seekable input.")
             downloaded = input_path.stat().st_size
         input_path.unlink(missing_ok=True)
