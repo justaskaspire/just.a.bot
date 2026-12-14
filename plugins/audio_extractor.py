@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
 from config import Config
@@ -145,7 +146,7 @@ async def cmd_extract_audio(client, msg: Message):
     if size and size > Config.MAX_DL_BYTES:
         await client.send_message(dest, f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
         return
-    free_disk = psutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     if size and free_disk < max(40 * 1024 * 1024, int(size * 1.25)):
         await client.send_message(
             dest,
@@ -181,7 +182,7 @@ async def cmd_extract_audio(client, msg: Message):
         info = await _probe_audio(ffprobe, actual_input)
         target = _target_bytes(fmt, info)
         # The source and output coexist in temp/. Avoid starting an output that cannot fit.
-        free_now = psutil.disk_usage(str(TEMP)).free
+        free_now = storage_headroom_bytes()
         if free_now < target + 15 * 1024 * 1024:
             raise RuntimeError(
                 f"Not enough free disk space. Estimated output: {target / (1024 ** 2):.2f} MB; "
