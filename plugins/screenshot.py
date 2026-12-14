@@ -314,7 +314,7 @@ async def cmd_screenshot(client, msg: Message):
             await process.wait()
         try:
             await status.edit("🛑 Screenshot extraction cancelled.")
-            _delete_later(status, 3))
+            _delete_later(status, 3)
         except Exception:
             pass
     except Exception as exc:
