@@ -17,8 +17,6 @@ HELP_TEXT = """
 🔵 <code>{p}ren</code> — Forward messages from a linked Telegram message ID.
 🔵 <code>{p}renfull</code> — Forward messages with original source attribution.
 
-🟣 <code>{p}info</code> — Display user information or basic details about replied-to media.
-🟣 <code>{p}size</code> — Display the file size in MB.
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
 🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress (unchanged).
@@ -38,7 +36,6 @@ HELP_TEXT = """
 
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
-🟣 <code>{p}tts</code> — Convert text into speech.
 
 🔎 <b>ADVANCED SEARCH</b>
 ⚪ <code>{p}search</code> / <code>{p}find</code> — Search recent dialogs or one selected chat; supports in:, from:, after:, before:, type:.
@@ -51,7 +48,6 @@ HELP_TEXT = """
 ⚪ <code>{p}ping</code> — Check Telegram latency.
 ⚪ <code>{p}status</code> — Display a one-time bot and system status report.
 ⚪ <code>{p}id</code> — Retrieve Telegram user, chat and message IDs.
-⚪ <code>{p}del</code> — Delete replied-to messages or message ranges.
 ⚪ <code>{p}cancel</code> — Cancel only the running job and pause the remaining jobs.
 """.strip()
 
