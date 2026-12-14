@@ -11,6 +11,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
 from config import Config
@@ -150,7 +151,7 @@ async def cmd_split(client, msg: Message):
 
     try:
         # The source and generated clips coexist temporarily; require a conservative disk margin.
-        free_disk = psutil.disk_usage(str(TEMP)).free
+        free_disk = storage_headroom_bytes()
         required = max(200 * 1024 * 1024, int(size * 2.1)) if size else 200 * 1024 * 1024
         if size and free_disk < required:
             raise RuntimeError("Not enough free disk space to download and split this video safely.")
