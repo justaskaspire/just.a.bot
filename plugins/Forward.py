@@ -28,29 +28,24 @@ from bot import app
 from config import Config
 from utils.helpers import parse_tg_url
 
-P = "."
-MAX_FORWARD = 500100 # Maximum messages to forward per batch
+P = Config.CMD_PREFIX
+MAX_FORWARD = 200  # Keep the implementation aligned with the documented batch limit
 
 async def _wait_with_backoff(wait_time: int) -> None:
     """
     Espera automática con backoff en caso de flood wait.
     Muestra cuenta regresiva para que el usuario sepa.
     """
-    if wait_time > 60:
-        wait_time = 60  # Máximo 60 segundos
-    
-    print(f"Flood wait detected: waiting {wait_time} segundos...")
-    
-    # Cuenta regresiva cada 5 segundos
-    for remaining in range(wait_time, 0, -5):
-        print(f"Resuming in {remaining} segundos...")
-        await asyncio.sleep(min(5, remaining))
-        if remaining <= 5:
-            await asyncio.sleep(remaining)
-            break
-    else:
-        await asyncio.sleep(wait_time)
-    
+    # Respect Telegram's full requested wait. Capping this at 60 seconds can
+    # trigger another FloodWait; the countdown must not sleep the final chunk twice.
+    wait_time = max(0, int(wait_time))
+    print(f"Flood wait detected: waiting {wait_time} seconds...")
+    remaining = wait_time
+    while remaining > 0:
+        print(f"Resuming in {remaining} seconds...")
+        step = min(5, remaining)
+        await asyncio.sleep(step)
+        remaining -= step
     print("Resuming message forwarding...")
 
 
