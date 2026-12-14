@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 from pyrogram import filters
 from pyrogram.types import Message
 from utils.cancel_state import OperationCancelled, is_cancelled, start_phase
+from utils.p3_policy import is_drm_protected
 
 from bot import app
 from utils.resource_monitor import storage_headroom_bytes
