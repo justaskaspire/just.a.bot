@@ -217,18 +217,28 @@ async def cmd_screenshot(client, msg: Message):
                 stderr=asyncio.subprocess.PIPE,
             )
             communicate_task = asyncio.create_task(process.communicate())
-            deadline = time.monotonic() + 45
+            # Seeking and decoding can be slow on constrained hosts, especially
+            # for long-GOP or high-resolution source videos. Allow more time,
+            # but keep cancellation responsive and always reap the child process.
+            deadline = time.monotonic() + 120
             while not communicate_task.done():
                 if is_cancelled(user_id):
                     process.kill()
                     await communicate_task
+                    await process.wait()
                     raise OperationCancelled()
                 if time.monotonic() >= deadline:
                     process.kill()
-                    await communicate_task
-                    raise RuntimeError(f"FFmpeg timed out extracting frame {index}.")
+                    _, timeout_stderr = await communicate_task
+                    await process.wait()
+                    detail = timeout_stderr.decode(errors="replace").strip()[-250:]
+                    raise RuntimeError(
+                        f"FFmpeg timed out extracting frame {index} after 120 seconds."
+                        + (f" {detail}" if detail else "")
+                    )
                 await asyncio.wait({communicate_task}, timeout=0.5)
             _, stderr = communicate_task.result()
+            await process.wait()
             if process.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
                 detail = stderr.decode(errors="replace").strip()[-250:]
                 raise RuntimeError(
