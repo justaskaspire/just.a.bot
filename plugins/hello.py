@@ -31,6 +31,7 @@ HELP_TEXT = """
 
 🟢 <code>{p}storage</code> — Inspect disk usage and temporary storage.
 🟢 <code>{p}storage reserve</code> — Show the configured storage safety reserve.
+🟢 <code>{p}fixes</code> — Show Claude audit fixes completed and still needing review.
 
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
