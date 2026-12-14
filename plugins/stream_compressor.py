@@ -226,7 +226,6 @@ async def cmd_streamcompress(client, msg: Message):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
-            fallback_stderr = b""
             while True:
                 if is_cancelled(user_id):
                     await stop_process(process)
@@ -239,11 +238,7 @@ async def cmd_streamcompress(client, msg: Message):
                     break
             await process.wait()
             if process.returncode != 0:
-                detail = fallback_stderr.decode(errors="replace").strip()
-                raise RuntimeError(
-                    "FFmpeg could not process this MP4 even with a seekable input"
-                    + (f": {detail[:220]}" if detail else ".")
-                )
+                raise RuntimeError("FFmpeg could not process this MP4 even with a seekable input.")
             downloaded = input_path.stat().st_size
         input_path.unlink(missing_ok=True)
         if not output_path.exists() or output_path.stat().st_size == 0:
