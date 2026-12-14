@@ -3,14 +3,14 @@
 Botkeep Free advertises a 1 GB storage allocation. The host filesystem can be
 much larger, so never use shutil.disk_usage() as the bot's storage quota.
 """
-import os
 from pathlib import Path
 
 from pyrogram import filters
 
 from bot import app
 from config import Config
-from utils.progress import fmt_bytes
+from utils.formatting import fmt_bytes
+from utils.storage import directory_usage
 
 P = Config.CMD_PREFIX
 APP_DIR = Path.cwd()
@@ -21,39 +21,13 @@ STORAGE_LIMIT_BYTES = Config.BOTKEEP_STORAGE_LIMIT_BYTES
 RESERVE_BYTES = Config.BOTKEEP_STORAGE_RESERVE_BYTES
 
 
-def _directory_usage(directory: Path):
-    """Count regular files below directory without following symlinks."""
-    total = count = 0
-    seen_inodes = set()
-    for root, dirs, files in os.walk(directory, followlinks=False):
-        dirs[:] = [
-            name for name in dirs
-            if not (Path(root) / name).is_symlink()
-        ]
-        for name in files:
-            path = Path(root) / name
-            try:
-                if path.is_symlink() or not path.is_file():
-                    continue
-                stat = path.stat()
-                inode_key = (stat.st_dev, stat.st_ino)
-                if inode_key in seen_inodes:
-                    continue
-                seen_inodes.add(inode_key)
-                total += stat.st_size
-                count += 1
-            except OSError:
-                continue
-    return total, count
-
-
 def get_storage_usage():
     """Return measured app-directory bytes and file count."""
-    return _directory_usage(APP_DIR)
+    return directory_usage(APP_DIR)
 
 
 def _temp_usage():
-    return _directory_usage(TEMP_DIR) if TEMP_DIR.exists() else (0, 0)
+    return directory_usage(TEMP_DIR) if TEMP_DIR.exists() else (0, 0)
 
 
 def _dashboard():
