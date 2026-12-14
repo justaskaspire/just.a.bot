@@ -25,6 +25,7 @@ from yt_dlp.utils import DownloadError
 from utils.cancel_state import OperationCancelled, is_cancelled, start_phase
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
 from config import Config
@@ -307,7 +308,7 @@ async def cmd_social_download(client, msg: Message):
         await msg.edit("⏳ Another social-media download is running. Please try again shortly.")
         return
 
-    free = psutil.disk_usage(str(TEMP)).free
+    free = storage_headroom_bytes()
     if free < MIN_FREE_BYTES:
         await msg.edit(
             "❌ Not enough free disk space to start.\n"
@@ -328,7 +329,7 @@ async def cmd_social_download(client, msg: Message):
     try:
         async with DOWNLOAD_LOCK:
             await update_status(msg, "📥 Downloading from social platform", "Retrieving the requested media.")
-            free = psutil.disk_usage(str(TEMP)).free
+            free = storage_headroom_bytes()
             if free < MIN_FREE_BYTES:
                 raise RuntimeError(f"Only {fmt_bytes(free)} disk space is free; need a {fmt_bytes(MIN_FREE_BYTES)} reserve.")
 
