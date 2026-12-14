@@ -16,3 +16,8 @@ def is_drm_protected(info):
 def gemini_api_headers(api_key):
     """Keep the Gemini key in the documented header, never in the URL."""
     return {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+
+
+def is_telegram_content_protected(message):
+    """Return the Telegram-provided protected-content flag without bypassing it."""
+    return bool(message and getattr(message, "has_protected_content", False))
