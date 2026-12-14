@@ -17,9 +17,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-import psutil
 from pyrogram import filters
-from pyrogram.types import InputMediaPhoto, Message
+from pyrogram.types import Message
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 from utils.cancel_state import OperationCancelled, is_cancelled, start_phase
