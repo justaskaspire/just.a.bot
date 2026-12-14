@@ -89,6 +89,11 @@ def set_provider(chat_id, provider):
     return provider
 
 
+def has_preference(chat_id):
+    """Return whether this chat explicitly pinned an AI provider."""
+    return str(chat_id) in _PREFERENCES
+
+
 def status_text(chat_id=None):
     cfgs = _provider_configs()
     selected = _PREFERENCES.get(str(chat_id)) if chat_id is not None else None
