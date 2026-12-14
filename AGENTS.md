@@ -60,10 +60,11 @@ Existing working functionality takes priority over new features.
 
 The bot runs on Bothosting with limited resources.
 
-Target environment:
-- RAM: 256 MB.
+Target environment (Botkeep Free defaults; override through the BOTKEEP_* environment variables when the hosting plan changes):
+- RAM: 512 MiB.
 - CPU: Limited shared allocation.
-- Storage: 512 MB.
+- Storage: 1 GiB.
+- Storage safety reserve: 150 MiB.
 
 Therefore:
 - Avoid unnecessary background processes.
