@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
 from config import Config
@@ -167,7 +168,7 @@ async def cmd_cut(client, msg: Message):
     output_path = work_dir / "cut.mp4"
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    free_disk = shutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     required = size + 20 * 1024 * 1024 if size else 50 * 1024 * 1024
     if free_disk < required:
         shutil.rmtree(work_dir, ignore_errors=True)
