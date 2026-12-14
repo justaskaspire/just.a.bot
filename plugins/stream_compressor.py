@@ -14,6 +14,7 @@ from utils.jobs import jobs_job
 from utils.helpers import get_media_info
 from utils.cancel_state import OperationCancelled, clear, is_cancelled, set_phase, start_phase
 from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
+from utils.status import get_status
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -82,7 +83,12 @@ async def cmd_streamcompress(client, msg: Message):
     work_dir = TEMP / f"streamcompress_{msg.id}"
     work_dir.mkdir(parents=True, exist_ok=True)
     output_path = work_dir / "stream-compressed.mp4"
-    status = await client.send_message(dest, "🌊 Connecting to Telegram media stream...")
+    status_ui = get_status(msg)
+    if status_ui:
+        status = status_ui.message
+        await status_ui.update("📡 Connecting", "Opening the Telegram media stream.")
+    else:
+        status = await client.send_message(dest, "🌊 Connecting to Telegram media stream...")
     process = None
     producer = None
     downloaded = 0
@@ -243,7 +249,7 @@ async def cmd_streamcompress(client, msg: Message):
             raise OperationCancelled()
         if sent is None:
             raise RuntimeError("Telegram did not complete the upload.")
-        await status.delete()
+        await safe_edit(status, "✅ Compressed video uploaded successfully.")
 
     except OperationCancelled:
         if producer and not producer.done():
@@ -253,8 +259,7 @@ async def cmd_streamcompress(client, msg: Message):
             process.terminate()
             await process.wait()
         await safe_edit(status, "🛑 Streaming compression cancelled.")
-        await asyncio.sleep(3)
-        await status.delete()
+        await asyncio.sleep(1)
     except Exception as exc:
         if producer and not producer.done():
             producer.cancel()
@@ -263,6 +268,7 @@ async def cmd_streamcompress(client, msg: Message):
             process.terminate()
             await process.wait()
         await safe_edit(status, f"❌ Streaming compression failed: `{str(exc)[:300]}`")
+        raise
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
