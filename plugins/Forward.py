@@ -1,6 +1,5 @@
 """Telegram message copy/forward commands with batching, cancellation and safe skips."""
 import asyncio
-import time
 
 from pyrogram import filters
 from pyrogram.errors import FloodWait
