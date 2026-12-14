@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from config import Config
@@ -168,15 +169,13 @@ async def cmd_compress(client, msg: Message):
                 line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
             except asyncio.TimeoutError:
                 if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
+                    await stop_process(process)
                     raise OperationCancelled()
                 continue
             if not line:
                 break
             if is_cancelled(user_id):
-                process.terminate()
-                await process.wait()
+                await stop_process(process)
                 raise OperationCancelled()
             if line.startswith(b"out_time_ms="):
                 now = time.monotonic()
@@ -219,10 +218,10 @@ async def cmd_compress(client, msg: Message):
 
     except OperationCancelled:
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         await safe_edit(status, "🛑 Compression cancelled.")
     except Exception as e:
+        await stop_process(process)
         try:
             await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")
         except Exception:
