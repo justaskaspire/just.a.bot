@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
@@ -68,7 +69,7 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
         "-of", "default=noprint_wrappers=1:nokey=1",
         str(path),
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
     )
     try:
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=45)
@@ -235,15 +236,13 @@ async def cmd_cut(client, msg: Message):
                 line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
             except asyncio.TimeoutError:
                 if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
+                    await stop_process(process)
                     raise OperationCancelled()
                 continue
             if not line:
                 break
             if is_cancelled(user_id):
-                process.terminate()
-                await process.wait()
+                await stop_process(process)
                 raise OperationCancelled()
             if line.startswith(b"out_time_ms="):
                 now = time.time()
@@ -261,14 +260,9 @@ async def cmd_cut(client, msg: Message):
                         "Mode: stream copy (no re-encoding)"
                     )
 
-        _, stderr = await process.communicate()
+        await process.wait()
         if process.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
-            detail = stderr.decode(errors="replace").strip()[-350:]
-            raise RuntimeError(
-                "FFmpeg could not create the MP4 clip using stream copy. "
-                "The source codec/container may not be compatible."
-                + (f" Details: {detail}" if detail else "")
-            )
+            raise RuntimeError("FFmpeg could not create the MP4 clip using stream copy. The source codec/container may not be compatible.")
 
         if is_cancelled(user_id):
             raise OperationCancelled()
@@ -305,14 +299,14 @@ async def cmd_cut(client, msg: Message):
 
     except OperationCancelled:
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         try:
             await status.edit("🛑 Video cutting cancelled.")
             _delete_later(status, 3)
         except Exception:
             pass
     except Exception as exc:
+        await stop_process(process)
         try:
             await status.edit(f"❌ Cut failed: {str(exc)[:700]}")
         except Exception:
