@@ -494,5 +494,6 @@ async def cmd_social_download(client, msg: Message):
         elif "javascript" in error.lower() or "challenge" in error.lower():
             error = "The platform's download check could not be completed. YouTube may require an updated JavaScript runtime or extractor."
         await safe_edit(status, f"❌ **Download failed**\n`{error[:500]}`")
+        raise
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
