@@ -15,11 +15,7 @@ DESTINATION_CHAT_ID = Config.AUTO_COPY_DEST_CHAT_ID
 
 def should_auto_copy(source_chat_id: int, destination_chat_id: int, message_chat_id: int) -> bool:
     """Reject disabled/misconfigured routes and messages already in the destination."""
-    if not destination_chat_id or not source_chat_id:
-        return False
-    if destination_chat_id in SOURCE_CHAT_IDS:
-        return False
-    return message_chat_id == source_chat_id and message_chat_id != destination_chat_id
+    return _should_auto_copy(source_chat_id, destination_chat_id, SOURCE_CHAT_IDS, message_chat_id)
 
 
 @app.on_message(chat(SOURCE_CHAT_IDS) & media)
