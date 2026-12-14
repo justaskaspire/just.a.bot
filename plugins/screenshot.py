@@ -21,6 +21,16 @@ from utils.helpers import get_media_info
 from utils.progress import fmt_bytes, progress_cb, make_bar
 
 P = Config.CMD_PREFIX
+
+
+async def _delete_later(message, delay=8):
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
@@ -295,8 +305,7 @@ async def cmd_screenshot(client, msg: Message):
                         raise RuntimeError("Telegram did not complete a screenshot upload.")
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
-        await asyncio.sleep(4)
-        await status.delete()
+        asyncio.create_task(_delete_later(status, 4))
 
     except OperationCancelled:
         if process and process.returncode is None:
@@ -304,8 +313,7 @@ async def cmd_screenshot(client, msg: Message):
             await process.wait()
         try:
             await status.edit("🛑 Screenshot extraction cancelled.")
-            await asyncio.sleep(3)
-            await status.delete()
+            asyncio.create_task(_delete_later(status, 3))
         except Exception:
             pass
     except Exception as exc:
@@ -313,6 +321,7 @@ async def cmd_screenshot(client, msg: Message):
             await status.edit(f"❌ Screenshot failed: `{str(exc)[:700]}`")
         except Exception:
             pass
+        raise
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
