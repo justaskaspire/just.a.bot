@@ -1,13 +1,10 @@
-"""Storage dashboard and temporary-storage reporting.
-
-Independent from the existing .compress implementation.
-"""
-import os
+"""Storage status, safety checks, and low-disk warnings for JustaBot."""
+import asyncio
 import shutil
+import time
 from pathlib import Path
 
 from pyrogram import filters
-
 from bot import app
 from config import Config
 from utils.progress import fmt_bytes
@@ -15,56 +12,89 @@ from utils.progress import fmt_bytes
 P = Config.CMD_PREFIX
 TEMP_DIR = Path("temp")
 RESERVE_BYTES = 150 * 1024 * 1024
+LOW_SPACE_BYTES = 300 * 1024 * 1024
+_WARNING_COOLDOWN = 30 * 60
+_last_warning = 0.0
+_warning_lock = asyncio.Lock()
 
 
-def _temp_usage():
-    total = count = 0
-    if not TEMP_DIR.exists():
-        return total, count
-    for root, dirs, files in os.walk(TEMP_DIR, followlinks=False):
-        dirs[:] = [name for name in dirs if not (Path(root) / name).is_symlink()]
-        for name in files:
-            path = Path(root) / name
-            try:
-                if not path.is_symlink() and path.is_file():
-                    total += path.stat().st_size
-                    count += 1
-            except OSError:
-                continue
-    return total, count
-
-
-def _snapshot():
+def storage_snapshot():
+    """Return filesystem and JustaBot temporary-storage statistics."""
     TEMP_DIR.mkdir(parents=True, exist_ok=True)
-    disk = shutil.disk_usage(TEMP_DIR)
-    temp_bytes, temp_files = _temp_usage()
-    safe_free = max(0, disk.free - RESERVE_BYTES)
-    if disk.free <= RESERVE_BYTES:
-        health = "🔴 CRITICAL — below safety reserve"
-    elif disk.free <= RESERVE_BYTES * 2:
-        health = "🟠 LOW — approaching safety reserve"
+    usage = shutil.disk_usage(TEMP_DIR)
+    temp_size = 0
+    temp_files = 0
+    for path in TEMP_DIR.rglob("*"):
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            temp_size += path.stat().st_size
+            temp_files += 1
+        except OSError:
+            continue
+    safe_free = max(0, usage.free - RESERVE_BYTES)
+    if usage.free <= RESERVE_BYTES:
+        health = "🔴 Critical — safety reserve reached"
+    elif usage.free <= LOW_SPACE_BYTES:
+        health = "🟠 Low — disk space is running low"
     else:
-        health = "🟢 HEALTHY"
-    return disk, temp_bytes, temp_files, safe_free, health
+        health = "🟢 Healthy"
+    return {
+        "total": usage.total, "used": usage.used, "free": usage.free,
+        "safe_free": safe_free, "temp_size": temp_size,
+        "temp_files": temp_files, "health": health,
+    }
 
 
-def _dashboard():
-    disk, temp_bytes, temp_files, safe_free, health = _snapshot()
-    used_percent = (disk.used / disk.total * 100) if disk.total else 0
+def has_storage(required_bytes=0):
+    """Check whether a job can start while preserving the safety reserve."""
+    TEMP_DIR.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(TEMP_DIR).free
+    return free - max(0, int(required_bytes)) >= RESERVE_BYTES
+
+
+async def warn_if_low_storage(client, chat_id):
+    """Send a throttled warning when free space is below the low-space limit."""
+    global _last_warning
+    try:
+        free = shutil.disk_usage(TEMP_DIR).free
+    except OSError:
+        return
+    if free > LOW_SPACE_BYTES:
+        return
+    async with _warning_lock:
+        now = time.monotonic()
+        if now - _last_warning < _WARNING_COOLDOWN:
+            return
+        _last_warning = now
+    try:
+        await client.send_message(
+            chat_id,
+            "⚠️ **JustaBot storage warning**\n"
+            f"Only **{fmt_bytes(free)}** disk space is free. "
+            f"Keep at least **{fmt_bytes(RESERVE_BYTES)}** available for safe processing.\n"
+            f"Use {P}storage to inspect storage usage."
+        )
+    except Exception as exc:
+        print(f"[STORAGE] Could not send low-space warning: {exc}", flush=True)
+
+
+def storage_dashboard():
+    data = storage_snapshot()
+    used_percent = data["used"] / data["total"] * 100 if data["total"] else 0
     return (
-        "💾 **JUSTABOT STORAGE MANAGER**\n\n"
-        f"**Health:** {health}\n\n"
-        "**Filesystem**\n"
-        f"Total: {fmt_bytes(disk.total)}\n"
-        f"Used: {fmt_bytes(disk.used)} ({used_percent:.1f}%)\n"
-        f"Free: {fmt_bytes(disk.free)}\n"
+        "💾 **JUSTABOT STORAGE**\n\n"
+        f"**Health:** {data['health']}\n\n"
+        "**Hosting filesystem**\n"
+        f"Total: {fmt_bytes(data['total'])}\n"
+        f"Used: {fmt_bytes(data['used'])} ({used_percent:.1f}%)\n"
+        f"Free: {fmt_bytes(data['free'])}\n"
         f"Safety reserve: {fmt_bytes(RESERVE_BYTES)}\n"
-        f"Free above reserve: {fmt_bytes(safe_free)}\n\n"
-        "**Temporary files**\n"
-        f"Files: {temp_files}\n"
-        f"Size: {fmt_bytes(temp_bytes)}\n\n"
-        "⚠️ Filesystem figures may differ from the hosting provider's account quota.\n\n"
-        f"Command: {P}storage reserve"
+        f"Available for jobs: {fmt_bytes(data['safe_free'])}\n\n"
+        "**JustaBot temporary files**\n"
+        f"Files: {data['temp_files']}\n"
+        f"Size: {fmt_bytes(data['temp_size'])}\n\n"
+        "Note: hosting account quotas may differ from filesystem figures."
     )
 
 
@@ -72,23 +102,19 @@ def _dashboard():
 async def cmd_storage(client, msg):
     parts = (msg.text or "").split(maxsplit=1)
     action = parts[1].strip().lower() if len(parts) > 1 else "status"
-
-    if action == "status":
+    if action in ("status", "check"):
         try:
-            await msg.edit(_dashboard())
+            await msg.edit(storage_dashboard())
+            await warn_if_low_storage(client, msg.chat.id)
         except (OSError, ValueError) as exc:
             await msg.edit(f"❌ Could not read storage statistics: {str(exc)[:200]}")
         return
-
     if action == "reserve":
         await msg.edit(
-            "**Storage safety reserve**\n\n"
-            f"Configured reserve: {fmt_bytes(RESERVE_BYTES)}\n"
-            "This currently reports a safety threshold; it does not yet block "
-            "downloads or processing jobs."
+            "**Storage safety settings**\n\n"
+            f"Safety reserve: {fmt_bytes(RESERVE_BYTES)}\n"
+            f"Low-space warning threshold: {fmt_bytes(LOW_SPACE_BYTES)}\n"
+            "Jobs must leave the safety reserve free before they start."
         )
         return
-
-    await msg.edit(
-        f"Usage: {P}storage · {P}storage reserve"
-    )
+    await msg.edit(f"Usage: {P}storage or {P}storage reserve")
