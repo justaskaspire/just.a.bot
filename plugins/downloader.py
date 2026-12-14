@@ -550,11 +550,11 @@ async def cmd_get(client, msg: Message):
             except Exception as e:
                 note = await client.send_message(dest, f"❌ **Error resolving URL:** `{e}`")
                 _delete_later(note, 6)
-                return
+            return
         else:
             note = await client.send_message(dest, "❌ Unrecognized URL. Use `https://t.me/...`")
             _delete_later(note, 6)
-                return
+            return
 
     elif msg.reply_to_message:
         source = msg.reply_to_message
@@ -587,7 +587,7 @@ async def cmd_get(client, msg: Message):
     if not source or source.empty:
         note = await client.send_message(dest, "❌ **Message not found or empty.**")
         _delete_later(note, 6)
-                return
+        return
 
     # Post status message and start
     await update_status(msg, "📥 Preparing Telegram download", "Source message found; checking its media details.")
@@ -629,7 +629,7 @@ async def cmd_batch(client, msg: Message):
     except Exception as e:
         note = await client.send_message(dest, f"❌ **Invalid argument:** `{e}`")
         _delete_later(note, 6)
-                return
+        return
 
     start_id = info["msg_id"]
     chat_id  = info["chat_id"]
@@ -637,7 +637,7 @@ async def cmd_batch(client, msg: Message):
     if end_id < start_id:
         note = await client.send_message(dest, "❌ **end_id** must be greater than or equal to the URL message ID.")
         _delete_later(note, 6)
-                return
+        return
 
     total = min(end_id - start_id + 1, MAX_R)
     ids   = list(range(start_id, start_id + total))
