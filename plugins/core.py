@@ -17,7 +17,7 @@ from storage_manager import get_storage_usage, STORAGE_LIMIT_BYTES
 
 START_TIME = time.time()
 P = Config.CMD_PREFIX
-BOTKEEP_RAM_LIMIT_BYTES = 512 * 1024 ** 2
+BOTKEEP_RAM_LIMIT_BYTES = Config.BOTKEEP_RAM_LIMIT_BYTES
 
 
 def _duration(seconds):
