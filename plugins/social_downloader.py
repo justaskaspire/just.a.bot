@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -38,6 +39,10 @@ MIN_FREE_BYTES = 100 * 1024 * 1024
 DOWNLOAD_LOCK = asyncio.Lock()
 ALLOWED_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com")
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MEDIA_EXTENSIONS = {
+    ".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi",
+    ".mp3", ".m4a", ".aac", ".wav", ".flac", ".opus", ".ogg",
+}
 MAX_PHOTOS = 10
 
 
@@ -54,17 +59,17 @@ def _validate_url(raw_url: str) -> str:
 
 
 def _instagram_cookie_file(work_dir: Path):
-    """Return a private temporary Netscape cookie file, if configured."""
+    """Return (cookie path, owned-by-this-job) without placing secrets in the media folder."""
     configured_path = os.getenv("INSTAGRAM_COOKIES_FILE", "").strip()
     if configured_path:
         cookie_path = Path(configured_path).expanduser()
         if not cookie_path.is_file():
             raise RuntimeError("INSTAGRAM_COOKIES_FILE is set, but the file does not exist on the host.")
-        return cookie_path
+        return cookie_path, False
 
     cookie_text = os.getenv("INSTAGRAM_COOKIES", "").strip()
     if not cookie_text:
-        return None
+        return None, False
 
     # gallery-dl expects a Netscape-format cookies.txt file, not a raw sessionid.
     first_line = next((line.strip() for line in cookie_text.splitlines() if line.strip()), "")
@@ -73,13 +78,19 @@ def _instagram_cookie_file(work_dir: Path):
             "INSTAGRAM_COOKIES must contain a Netscape-format cookies.txt export. "
             "A raw sessionid or browser cookie header is not enough."
         )
-    cookie_path = work_dir / "instagram_cookies.txt"
-    cookie_path.write_text(cookie_text + "\n", encoding="utf-8")
+
+    # Keep credentials outside the job's media directory so they can never be
+    # mistaken for a downloaded file or selected for Telegram upload.
+    fd, filename = tempfile.mkstemp(prefix="justabot_instagram_", suffix=".cookies")
+    cookie_path = Path(filename)
     try:
+        with os.fdopen(fd, "w", encoding="utf-8") as cookie_file:
+            cookie_file.write(cookie_text + "\n")
         cookie_path.chmod(0o600)
-    except OSError:
-        pass
-    return cookie_path
+    except Exception:
+        cookie_path.unlink(missing_ok=True)
+        raise
+    return cookie_path, True
 
 
 def _download_photos_sync(url: str, work_dir: Path, platform: str):
@@ -88,14 +99,14 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
         options = [
             "--option", "extractor.instagram.videos=false",
         ]
-        cookie_path = _instagram_cookie_file(work_dir)
+        cookie_path, cleanup_cookie = _instagram_cookie_file(work_dir)
     else:
         options = [
             "--option", "extractor.tiktok.photos=true",
             "--option", "extractor.tiktok.videos=false",
             "--option", "extractor.tiktok.audio=false",
         ]
-        cookie_path = None
+        cookie_path, cleanup_cookie = None, False
 
     command = [
         sys.executable, "-m", "gallery_dl",
@@ -108,7 +119,12 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
         command.extend(["--cookies", str(cookie_path)])
     command.extend([*options, url])
 
-    result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+    finally:
+        if cleanup_cookie and cookie_path:
+            cookie_path.unlink(missing_ok=True)
+
     files = sorted(
         (p for p in work_dir.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS),
         key=lambda p: p.name,
@@ -202,7 +218,12 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         state["title"] = info.get("title") or "Downloaded media"
         state["status"] = "finished"
 
-    files = [p for p in work_dir.iterdir() if p.is_file() and p.stat().st_size > 0]
+    # Only actual media outputs may be uploaded. Never treat cookies, logs,
+    # metadata, or other sidecar files as the downloaded result.
+    files = [
+        p for p in work_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in MEDIA_EXTENSIONS and p.stat().st_size > 0
+    ]
     if not files:
         raise RuntimeError("The downloader finished but produced no media file.")
     output = max(files, key=lambda p: p.stat().st_mtime)
