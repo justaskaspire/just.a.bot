@@ -1,7 +1,5 @@
 """utils/helpers.py — URL parsing, media metadata, misc helpers."""
 import re
-import html
-import asyncio
 from pathlib import Path
 from typing import Optional
 from pyrogram.types import Message
@@ -113,18 +111,3 @@ def unique_path(directory: Path, name: str) -> Path:
         i += 1
 
 
-# ── Text helpers ──────────────────────────────────────────────────────────────
-
-def escape_html(text: str) -> str:
-    return html.escape(str(text))
-
-
-async def run_cmd(cmd: str) -> str:
-    proc = await asyncio.create_subprocess_shell(
-        cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    stdout, stderr = await proc.communicate()
-    out = (stdout + stderr).decode(errors="replace")
-    return out or "(sin salida)"
