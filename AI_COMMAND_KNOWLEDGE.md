@@ -54,11 +54,6 @@ Forwards the linked message or range while including attribution to the original
 
 ## Media inspection and editing
 
-### `.ffprobe`
-Reply to a video with `.ffprobe` to inspect technical media metadata such as container, duration, video codec, dimensions, frame rate, bitrate, and audio stream details.
-- Requires FFprobe on the host.
-- Downloads the video temporarily for inspection and removes the temporary work directory afterward.
-
 ### `.compress`
 Reply to a video with `.compress`.
 - No user-selectable arguments are implemented in the current command.
