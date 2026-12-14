@@ -111,7 +111,7 @@ async def cmd_streamcompress(client, msg: Message):
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-i", "pipe:0",
             "-map", "0:v:0", "-vf",
-            "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23",
+            "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=23",
             "-threads", "1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
             "-pix_fmt", "yuv420p", "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
             "-f", "mp4", "-movflags", "+faststart",
