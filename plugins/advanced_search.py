@@ -325,8 +325,8 @@ async def cmd_search(client, msg: Message):
             }.get(media_name.lower(), media_name.lower())
         # Do not merge local results when a sender or URL filter is requested:
         # the compact index does not retain all Telegram sender/link entities.
-        rows = [] if (from_user or indexed_media_type == "url") else _indexed_search(
-            query, target_chat.id if target_chat else None,
+        rows = [] if (from_user or indexed_media_type == "url") else await asyncio.to_thread(
+            _indexed_search, query, target_chat.id if target_chat else None,
             indexed_media_type, after, before, limit=PAGE_SIZE * page
         )
         seen = set()
