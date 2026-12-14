@@ -7,6 +7,7 @@ from pyrogram.errors import FloodWait
 
 from bot import app
 from config import Config
+from utils.p3_policy import should_auto_copy as _should_auto_copy
 
 
 SOURCE_CHAT_IDS = tuple(Config.AUTO_COPY_SOURCE_CHAT_IDS)
