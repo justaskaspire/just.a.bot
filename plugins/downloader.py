@@ -39,6 +39,17 @@ from utils.cancel_state import (
 logger = logging.getLogger(__name__)
 
 
+async def _delete_later(message, delay=8):
+    """Delete transient notices without holding the single job worker."""
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
+
+
 def _log_unrecognized_media(msg: Message) -> None:
     """Log media structure without recording message text, captions, or file contents."""
     raw_media = getattr(msg, "media", None)
@@ -453,8 +464,7 @@ async def _download_and_send(client, source_msg: Message,
             f"**Size:** `{fmt_bytes(file_size)}`\n"
             f"**Total time:** `{time_str}`"
         )
-        await asyncio.sleep(10)
-        await status_msg.delete()
+        _delete_later(status_msg, 10)
         return True
         
     except OperationCancelled:
@@ -468,24 +478,23 @@ async def _download_and_send(client, source_msg: Message,
             msg = "**Upload cancelled**"
 
         await status_msg.edit(msg)
-        await asyncio.sleep(2)
-        await status_msg.delete()
+        _delete_later(status_msg, 2)
     
     except FloodWait as e:
         await status_msg.edit(f" **Flood wait:** wait `{e.value}s` and try again.")
-        return False
+        raise
     except ChannelPrivate:
         await status_msg.edit("**Private channel** — join the channel first, then try again.")
-        return False
+        raise
     except (PeerIdInvalid, ValueError) as e:
         await status_msg.edit(f"**Chat not found:** `{e}`")
-        return False
+        raise
     except RPCError as e:
         await status_msg.edit(f"**Error RPC:** `{e}`")
-        return False
+        raise
     except Exception as e:
         await status_msg.edit(f"**Unexpected error:** `{e}`")
-        return False
+        raise
     finally:
         # The jobs worker owns cancellation-state cleanup. Keep it alive across
         # every item in .batch so .cancel also stops between messages.
