@@ -91,7 +91,7 @@ async def cmd_split(client, msg: Message):
             f"Examples: `{P}split 5`, `{P}split 10`, `{P}split 20`, `{P}split 30`.\n"
             f"Allowed duration: {MIN_SPLIT_MINUTES}–{MAX_SPLIT_MINUTES} minutes per clip."
         )
-        _delete_later(note, 10))
+        _delete_later(note, 10)
         return
 
     minutes = int(args[1])
@@ -295,7 +295,7 @@ async def cmd_split(client, msg: Message):
             await process.wait()
         try:
             await status.edit("🛑 Video splitting cancelled.")
-            _delete_later(status, 4))
+            _delete_later(status, 4)
         except Exception:
             pass
     except Exception as exc:
