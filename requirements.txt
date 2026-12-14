@@ -6,7 +6,6 @@ tgcrypto==1.2.5
 
 # Networking and async file operations
 aiohttp==3.14.5
-aiofiles==25.1.0
 
 # Configuration and system information
 python-dotenv==1.2.4
