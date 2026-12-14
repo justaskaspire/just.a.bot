@@ -549,10 +549,12 @@ async def cmd_get(client, msg: Message):
                 source = await client.get_messages(info["chat_id"], info["msg_id"])
             except Exception as e:
                 note = await client.send_message(dest, f"❌ **Error resolving URL:** `{e}`")
-                await asyncio.sleep(6); await note.delete(); return
+                _delete_later(note, 6)
+                return
         else:
             note = await client.send_message(dest, "❌ Unrecognized URL. Use `https://t.me/...`")
-            await asyncio.sleep(6); await note.delete(); return
+            _delete_later(note, 6)
+                return
 
     elif msg.reply_to_message:
         source = msg.reply_to_message
@@ -579,11 +581,13 @@ async def cmd_get(client, msg: Message):
             f"• `{P}get https://t.me/canal/id nuevo_nombre.mp4`\n"
             f"• Reply to a message and use `{P}get nuevo_nombre.mp4`"
         )
-        await asyncio.sleep(8); await note.delete(); return
+        _delete_later(note, 8)
+        return
 
     if not source or source.empty:
         note = await client.send_message(dest, "❌ **Message not found or empty.**")
-        await asyncio.sleep(6); await note.delete(); return
+        _delete_later(note, 6)
+                return
 
     # Post status message and start
     await update_status(msg, "📥 Preparing Telegram download", "Source message found; checking its media details.")
@@ -610,7 +614,8 @@ async def cmd_batch(client, msg: Message):
             f"❓ **Usage:** `{P}batch https://t.me/canal/start_id end_id`\n"
             f"Maximum {MAX_R} messages per request."
         )
-        await asyncio.sleep(8); await note.delete(); return
+        _delete_later(note, 8)
+        return
 
     url_arg = args[1]
     try:
@@ -623,14 +628,16 @@ async def cmd_batch(client, msg: Message):
             )
     except Exception as e:
         note = await client.send_message(dest, f"❌ **Invalid argument:** `{e}`")
-        await asyncio.sleep(6); await note.delete(); return
+        _delete_later(note, 6)
+                return
 
     start_id = info["msg_id"]
     chat_id  = info["chat_id"]
 
     if end_id < start_id:
         note = await client.send_message(dest, "❌ **end_id** must be greater than or equal to the URL message ID.")
-        await asyncio.sleep(6); await note.delete(); return
+        _delete_later(note, 6)
+                return
 
     total = min(end_id - start_id + 1, MAX_R)
     ids   = list(range(start_id, start_id + total))
@@ -670,7 +677,7 @@ async def cmd_batch(client, msg: Message):
         except Exception as e:
             err += 1
             note = await client.send_message(dest, f"⚠️ `msg {mid}`: `{e}`")
-            await asyncio.sleep(4); await note.delete()
+            _delete_later(note, 4)
 
         # Throttle between messages
         if i < total:
@@ -684,7 +691,6 @@ async def cmd_batch(client, msg: Message):
         f"**Errors:** `{err}`\n"
         f"**Total:** `{total}`"
     )
-      await asyncio.sleep(15)
-      await status.delete()
+      _delete_later(status, 15)
     except OperationCancelled:
       await status.edit(f"🛑 **Batch cancelled**\n\n**OK:** `{ok}`\n**Errors:** `{err}`\n**Total:** `{total}`")
