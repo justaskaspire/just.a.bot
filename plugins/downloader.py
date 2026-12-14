@@ -39,7 +39,7 @@ from utils.cancel_state import (
 logger = logging.getLogger(__name__)
 
 
-async def _delete_later(message, delay=8):
+def _delete_later(message, delay=8):
     """Delete transient notices without holding the single job worker."""
     async def _cleanup():
         await asyncio.sleep(delay)
