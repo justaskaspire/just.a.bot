@@ -1,4 +1,4 @@
-""""Botkeep-aware storage reporting.
+"""Botkeep-aware storage reporting.
 
 Botkeep Free advertises a 1 GB storage allocation. The host filesystem can be
 much larger, so never use shutil.disk_usage() as the bot's storage quota.
