@@ -20,6 +20,16 @@ from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 from utils.status import get_status
 
 P = Config.CMD_PREFIX
+
+
+def _delete_later(message, delay=7):
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
@@ -70,8 +80,7 @@ async def cmd_compress(client, msg: Message):
 
     if not source:
         note = await client.send_message(dest, f"Reply to a video with `{P}compress`.")
-        await asyncio.sleep(7)
-        await note.delete()
+        _delete_later(note, 7)
         return
 
     media = get_media_info(source)
@@ -214,7 +223,6 @@ async def cmd_compress(client, msg: Message):
             process.terminate()
             await process.wait()
         await safe_edit(status, "🛑 Compression cancelled.")
-        await asyncio.sleep(1)
     except Exception as e:
         try:
             await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")
