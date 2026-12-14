@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from config import Config
 from utils.cancel_state import (
@@ -104,7 +105,7 @@ async def cmd_compress(client, msg: Message):
     if size and size > Config.MAX_DL_BYTES:
         await client.send_message(dest, f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
         return
-    free_disk = psutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     required = max(100 * 1024 * 1024, int(size * 1.5))
     if size and free_disk < required:
         await client.send_message(
