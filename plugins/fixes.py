@@ -34,6 +34,7 @@ REVIEW = (
     ("B16", "gallery-dl cancellation — audit marked this as confirmed; verify current behavior."),
 )
 
+
 @app.on_message(filters.me & filters.command("fixes", prefixes=P))
 async def cmd_fixes(_, msg: Message):
     lines = [
@@ -42,15 +43,15 @@ async def cmd_fixes(_, msg: Message):
         f"✅ **Completed / merged: {len(COMPLETED)}**",
     ]
     for priority, issue, description, pr in COMPLETED:
-        lines.append(f"• \x60{priority} {issue}\x60 — {description} ({pr})")
+        lines.append(f"• `{priority} {issue}` — {description} ({pr})")
 
     lines.extend(["", f"🟡 **Still to review: {len(REVIEW)}**"])
     for issue, description in REVIEW:
-        lines.append(f"• \x60{issue}\x60 — {description}")
+        lines.append(f"• `{issue}` — {description}")
 
     lines.extend([
         "",
         "Completed means included in merged PRs #31–#33; CI passed for those changes.",
         "Review items are not claimed as fixed. Re-test on the live bot after deployment.",
     ])
-    await msg.edit("\\n".join(lines))
+    await msg.edit("\n".join(lines))
