@@ -312,6 +312,25 @@ async def _download_and_send(client, source_msg: Message,
     """
     media = get_media_info(source_msg)
 
+    # For a single unprotected media message with no requested rename, ask
+    # Telegram to copy it server-side. This avoids downloading and re-uploading
+    # the same bytes through the bot container.
+    if (
+        media
+        and not custom_name
+        and not getattr(source_msg, "media_group_id", None)
+        and not getattr(source_msg, "has_protected_content", False)
+    ):
+        await status_msg.edit("📤 Copying media directly on Telegram...")
+        copied = await client.copy_message(
+            dest_chat, source_msg.chat.id, source_msg.id
+        )
+        if copied is None:
+            raise RuntimeError("Telegram did not complete the server-side media copy.")
+        await status_msg.edit("✅ Media copied successfully. No local download was needed.")
+        _delete_later(status_msg, 8)
+        return True
+
     # A URL may resolve to an album message whose individual media fields are
     # missing. In that case, ask Pyrogram for the complete media group and use
     # a supported media item from the returned messages.
@@ -369,7 +388,7 @@ async def _download_and_send(client, source_msg: Message,
             f"**File is too large:** `{fmt_bytes(media['size'])}`. "
             f"Configured limit: `{fmt_bytes(MAX_B)}`."
         )
-        return False
+        raise ValueError(f"Media exceeds configured download limit ({fmt_bytes(MAX_B)}).")
 
     # ── Text-only message ────────────────────────────────────────────────────
     if not media:
@@ -550,7 +569,7 @@ async def cmd_get(client, msg: Message):
             except Exception as e:
                 note = await client.send_message(dest, f"❌ **Error resolving URL:** `{e}`")
                 _delete_later(note, 6)
-            return
+                raise
         else:
             note = await client.send_message(dest, "❌ Unrecognized URL. Use `https://t.me/...`")
             _delete_later(note, 6)
