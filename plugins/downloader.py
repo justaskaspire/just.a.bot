@@ -13,7 +13,6 @@ Los mensajes con protección de contenido pueden estar restringidos por Telegram
 import asyncio
 import shutil
 import time
-import os
 import logging
 from pathlib import Path
 
@@ -26,7 +25,7 @@ from utils.jobs import jobs_job
 from utils.status import update_status
 from utils.resource_monitor import resource_line
 from config import Config
-from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar, fmt_speed
+from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar
 from utils.helpers import (
     parse_tg_url, get_media_info, safe_filename, unique_path, first_url
 )
