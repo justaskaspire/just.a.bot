@@ -4,6 +4,8 @@
 def should_auto_copy(source_chat_id, destination_chat_id, configured_source_ids, message_chat_id):
     if not destination_chat_id or not source_chat_id:
         return False
+    if source_chat_id not in configured_source_ids:
+        return False
     if destination_chat_id in configured_source_ids:
         return False
     return message_chat_id == source_chat_id and message_chat_id != destination_chat_id
