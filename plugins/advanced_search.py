@@ -16,6 +16,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.status import command_status
 
 P = Config.CMD_PREFIX
 DB_PATH = Path("data/search_index.sqlite3")
@@ -257,6 +258,7 @@ def _indexed_render(row):
 
 
 @app.on_message(filters.me & filters.command(["search", "find"], prefixes=P))
+@command_status("Telegram search", "🔎 Searching Telegram dialogs")
 async def cmd_search(client, msg: Message):
     raw = (msg.text or "").split(None, 1)
     if len(raw) < 2:
@@ -371,6 +373,7 @@ async def cmd_search(client, msg: Message):
 
 
 @app.on_message(filters.me & filters.command(["media", "links", "files"], prefixes=P))
+@command_status("Media search", "🔎 Searching recent dialogs")
 async def cmd_media_search(client, msg: Message):
     command = (msg.command[0] if getattr(msg, "command", None) else "").lower()
     mapping = {"links": "url", "files": "document", "media": None}
@@ -526,6 +529,7 @@ async def cmd_index(client, msg: Message):
 
 
 @app.on_message(filters.me & filters.command("duplicates", prefixes=P))
+@command_status("Duplicate inspection", "🔍 Inspecting the local search index")
 async def cmd_duplicates(client, msg: Message):
     parts = (msg.text or "").split()
     if len(parts) < 2:
