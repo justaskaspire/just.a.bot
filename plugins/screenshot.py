@@ -11,6 +11,7 @@ from pyrogram import filters
 from pyrogram.types import InputMediaPhoto, Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
 from config import Config
@@ -164,7 +165,7 @@ async def cmd_screenshot(client, msg: Message):
     work_dir.mkdir(parents=True, exist_ok=True)
 
     # The original video and generated JPEGs coexist until upload completes.
-    free_disk = psutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     required = (size + 20 * 1024 * 1024) if size else 50 * 1024 * 1024
     if free_disk < required:
         shutil.rmtree(work_dir, ignore_errors=True)
