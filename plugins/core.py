@@ -243,9 +243,26 @@ async def cmd_id(_, msg: Message):
     await msg.edit("\n".join(lines))
 
 
+def _is_message_not_modified(exc):
+    """Telegram raises this when an edit would leave the message unchanged."""
+    return (
+        exc.__class__.__name__.lower() == "messagenotmodified"
+        or "MESSAGE_NOT_MODIFIED" in str(exc).upper()
+    )
+
+
 @app.on_message(filters.me & filters.command("status", prefixes=P))
 async def cmd_status(_, msg: Message):
     try:
-        await msg.edit(await _system_report())
+        report = await _system_report()
     except Exception as exc:
-        await msg.edit(f"❌ Could not read system statistics: {str(exc)[:250]}")
+        report = f"❌ Could not read system statistics: {str(exc)[:250]}"
+
+    try:
+        await msg.edit(report)
+    except Exception as exc:
+        # Re-running .status can produce an identical report. That is a
+        # successful no-op, not a system-statistics failure.
+        if _is_message_not_modified(exc):
+            return
+        raise
