@@ -12,11 +12,12 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
-from utils.progress import fmt_bytes
+from utils.progress import fmt_bytes, safe_edit
 from storage_manager import get_storage_usage, STORAGE_LIMIT_BYTES
 
 START_TIME = time.time()
 P = Config.CMD_PREFIX
+BOTKEEP_RAM_LIMIT_BYTES = 512 * 1024 ** 2
 
 
 def _duration(seconds):
@@ -64,25 +65,21 @@ def _read_first(paths):
     return None
 
 
-def _cgroup_memory():
-    candidates = (
-        ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.max"),
-        ("/sys/fs/cgroup/memory/memory.usage_in_bytes",
-         "/sys/fs/cgroup/memory/memory.limit_in_bytes"),
-        ("/sys/fs/cgroup/memory.usage_in_bytes",
-         "/sys/fs/cgroup/memory.limit_in_bytes"),
-    )
-    for current_path, limit_path in candidates:
-        current = _read_first((current_path,))
-        limit = _read_first((limit_path,))
-        if not current or not limit or limit == "max":
-            continue
-        try:
-            used, total = int(current), int(limit)
-            if 0 < total < (1 << 60):
-                return used, total
-        except ValueError:
-            continue
+def _cgroup_memory_used():
+    """Read container memory usage; do not use the cgroup limit as plan RAM."""
+    for path in (
+        "/sys/fs/cgroup/memory.current",
+        "/sys/fs/cgroup/memory/memory.usage_in_bytes",
+        "/sys/fs/cgroup/memory.usage_in_bytes",
+    ):
+        value = _read_first((path,))
+        if value:
+            try:
+                used = int(value)
+                if used >= 0:
+                    return used
+            except ValueError:
+                continue
     return None
 
 
@@ -95,7 +92,6 @@ def _cgroup_cpu_limit():
                 return int(quota) / int(period)
         except (ValueError, ZeroDivisionError):
             pass
-
     quota = _read_first((
         "/sys/fs/cgroup/cpu/cpu.cfs_quota_us",
         "/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us",
@@ -122,7 +118,6 @@ def _cgroup_cpu_usage():
                     return int(raw.strip())
                 except ValueError:
                     pass
-
     value = _read_first((
         "/sys/fs/cgroup/cpuacct/cpuacct.usage",
         "/sys/fs/cgroup/cpu,cpuacct/cpuacct.usage",
@@ -133,84 +128,92 @@ def _cgroup_cpu_usage():
         return None
 
 
-async def _system_report():
-    # Take two real samples over a short interval; do not reuse stale CPU readings.
+async def _system_report(progress=None):
+    """Collect fresh resource metrics and report each potentially slow phase."""
+    async def stage(label):
+        if progress:
+            await progress(label)
+
     process = psutil.Process(os.getpid())
+    await stage("🖥️ Measuring CPU usage...")
     cpu_limit = _cgroup_cpu_limit()
-    container_cpu_before = _cgroup_cpu_usage()
-    process_cpu_before = process.cpu_times()
+    cpu_before = _cgroup_cpu_usage()
+    process_before = process.cpu_times()
     sample_started = time.monotonic()
     await asyncio.sleep(0.5)
     sample_elapsed = max(0.001, time.monotonic() - sample_started)
-    container_cpu_after = _cgroup_cpu_usage()
-    process_cpu_after = process.cpu_times()
+    cpu_after = _cgroup_cpu_usage()
+    process_after = process.cpu_times()
 
-    if container_cpu_before is not None and container_cpu_after is not None:
-        used_seconds = max(0.0, (container_cpu_after - container_cpu_before) / 1_000_000)
+    if cpu_before is not None and cpu_after is not None:
+        used_seconds = max(0.0, (cpu_after - cpu_before) / 1_000_000)
         if cpu_limit:
-            cpu_percent = max(0.0, used_seconds / sample_elapsed / cpu_limit * 100)
-            cpu_text = f"{cpu_percent:.1f}% of quota over {sample_elapsed:.2f}s sample"
+            cpu_text = f"{max(0.0, used_seconds / sample_elapsed / cpu_limit * 100):.1f}% of allocated CPU"
         else:
-            cpu_text = f"{used_seconds * 1000:.1f} ms CPU time during {sample_elapsed:.2f}s sample; quota unavailable"
+            cpu_text = f"{used_seconds * 1000:.1f} ms CPU time (quota unavailable)"
     else:
-        cpu_text = "Unavailable (container CPU counters not exposed)"
+        cpu_text = "Unavailable (container counters not exposed)"
 
     try:
         process_cpu_seconds = (
-            (process_cpu_after.user + process_cpu_after.system)
-            - (process_cpu_before.user + process_cpu_before.system)
+            process_after.user + process_after.system
+            - process_before.user - process_before.system
         )
-        process_cpu_percent = max(0.0, process_cpu_seconds / sample_elapsed * 100)
-        process_cpu_text = f"{process_cpu_percent:.1f}% of one CPU core during sample"
+        process_cpu_text = f"{max(0.0, process_cpu_seconds / sample_elapsed * 100):.1f}% of one CPU core"
         process_ram = process.memory_info().rss
         threads = process.num_threads()
     except (psutil.Error, OSError):
-        process_cpu_text = "Unavailable"
-        process_ram, threads = None, "Unavailable"
+        process_cpu_text, process_ram, threads = "Unavailable", None, "Unavailable"
 
-    memory = _cgroup_memory()
-    if memory:
-        ram_used, ram_limit = memory
-        ram_percent = ram_used / ram_limit * 100
-        ram_text = (
-            f"Used: {fmt_bytes(ram_used)} / Limit: {fmt_bytes(ram_limit)} "
-            f"({ram_percent:.1f}%)\n"
-            f"Available by cgroup accounting: {fmt_bytes(max(0, ram_limit - ram_used))}"
-        )
+    await stage("🧠 Measuring container memory...")
+    ram_used = _cgroup_memory_used()
+    if ram_used is None:
+        ram_text = "Unavailable (container memory counter not exposed)"
     else:
-        ram_text = "Unavailable (container memory counters/limit not exposed)"
+        ram_available = max(0, BOTKEEP_RAM_LIMIT_BYTES - ram_used)
+        ram_percent = ram_used / BOTKEEP_RAM_LIMIT_BYTES * 100
+        ram_text = (
+            f"Used: {fmt_bytes(ram_used)} / 512 MB ({ram_percent:.1f}%)\n"
+            f"Available: {fmt_bytes(ram_available)}"
+        )
 
+    await stage("💾 Scanning application storage...")
     try:
-        storage_used, storage_files = get_storage_usage()
+        storage_result, temp_result = await asyncio.gather(
+            asyncio.to_thread(get_storage_usage),
+            asyncio.to_thread(_temp_usage),
+        )
+        storage_used, storage_files = storage_result
+        temp_bytes, temp_files = temp_result
         storage_limit = max(1, STORAGE_LIMIT_BYTES)
         storage_free = max(0, storage_limit - storage_used)
         storage_percent = min(100.0, storage_used / storage_limit * 100)
         disk_text = (
-            f"Botkeep allocation: {fmt_bytes(storage_limit)}\\n"
-            f"Application files used: {fmt_bytes(storage_used)} ({storage_percent:.1f}%)\\n"
-            f"Estimated available: {fmt_bytes(storage_free)}\\n"
-            f"Files counted: {storage_files}\\n"
-            "Measured from the application directory; not host filesystem capacity."
+            f"Used: {fmt_bytes(storage_used)} ({storage_percent:.1f}%)\n"
+            f"Available: {fmt_bytes(storage_free)}\n"
+            f"Allocation: {fmt_bytes(storage_limit)}\n"
+            f"Files: {storage_files}"
         )
-    except (OSError, ValueError):
-        disk_text = "Unavailable (application storage scan failed)"
+        temp_text = f"{temp_files} files · {fmt_bytes(temp_bytes)}"
+    except (OSError, ValueError) as exc:
+        disk_text = f"Unavailable (scan failed: {str(exc)[:120]})"
+        temp_text = "Unavailable"
 
-    temp_bytes, temp_files = _temp_usage()
-    cpu_limit_text = f"{cpu_limit:.3f} vCPU quota" if cpu_limit else "Unavailable"
+    await stage("📊 Preparing your system report...")
+    cpu_limit_text = f"{cpu_limit:.2f} vCPU" if cpu_limit else "Unavailable"
     process_ram_text = fmt_bytes(process_ram) if process_ram is not None else "Unavailable"
-
     return (
-        "**JUSTABOT RESOURCE STATUS — SNAPSHOT**\n"
-        f"\n**🖥 CPU (CONTAINER)**\nUsage: {cpu_text}\nQuota: {cpu_limit_text}\n"
-        f"\n**🧠 RAM (CONTAINER)**\n{ram_text}\n"
-        f"\n**💾 DISK (FILESYSTEM)**\n{disk_text}\n"
-        f"\n**📦 TEMP FOLDER**\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\n"
-        f"\n**⚙️ BOT PROCESS**\nPID: {process.pid}\n"
-        f"RAM: {process_ram_text} | Threads: {threads}\n"
-        f"CPU: {process_cpu_text}\n"
-        f"\n**⏱ UPTIME**\nBot: {_duration(time.time() - START_TIME)}\n"
-        f"\n**🐍 SOFTWARE**\nPython: {platform.python_version()}\n"
-        f"OS: {platform.platform()}"
+        "**JUSTABOT — SYSTEM STATUS**\n"
+        "\n🟢 **Bot:** Running\n"
+        f"\n🖥️ **CPU**\nUsage: {cpu_text}\nAllocation: {cpu_limit_text}\n"
+        f"\n🧠 **RAM**\n{ram_text}\nPlan allocation: 512 MB\n"
+        f"Bot process: {process_ram_text}\n"
+        f"\n💾 **STORAGE**\n{disk_text}\n"
+        f"\n📦 **TEMPORARY FILES**\n{temp_text}\n"
+        f"\n⚙️ **BOT PROCESS**\nPID: {process.pid} · Threads: {threads}\n"
+        f"Process CPU: {process_cpu_text}\n"
+        f"\n⏱️ **UPTIME**\n{_duration(time.time() - START_TIME)}\n"
+        f"\n🐍 **ENVIRONMENT**\nPython {platform.python_version()} · {platform.system()}"
     )
 
 
@@ -243,26 +246,14 @@ async def cmd_id(_, msg: Message):
     await msg.edit("\n".join(lines))
 
 
-def _is_message_not_modified(exc):
-    """Telegram raises this when an edit would leave the message unchanged."""
-    return (
-        exc.__class__.__name__.lower() == "messagenotmodified"
-        or "MESSAGE_NOT_MODIFIED" in str(exc).upper()
-    )
-
-
 @app.on_message(filters.me & filters.command("status", prefixes=P))
 async def cmd_status(_, msg: Message):
-    try:
-        report = await _system_report()
-    except Exception as exc:
-        report = f"❌ Could not read system statistics: {str(exc)[:250]}"
+    async def show_progress(label):
+        await safe_edit(msg, f"⏳ **JUSTABOT STATUS**\n\n{label}")
 
+    await show_progress("🔎 Receiving status request...")
     try:
-        await msg.edit(report)
+        report = await _system_report(progress=show_progress)
     except Exception as exc:
-        # Re-running .status can produce an identical report. That is a
-        # successful no-op, not a system-statistics failure.
-        if _is_message_not_modified(exc):
-            return
-        raise
+        report = f"❌ **Status check failed**\n\n{str(exc)[:250]}"
+    await safe_edit(msg, report)
