@@ -215,10 +215,10 @@ async def cmd_split(client, msg: Message):
         async def report_split_progress(elapsed_us, now):
             processed = min(100, elapsed_us / max(duration * 1_000_000, 1) * 100)
             await status.edit(
-                "✂️ Splitting video...\\n"
-                f"Progress: {processed:.1f}%\\n"
-                f"Clip length: {minutes} minutes\\n"
-                "Quality: stream copy (no re-encoding)\\n"
+                "✂️ Splitting video...\n"
+                f"Progress: {processed:.1f}%\n"
+                f"Clip length: {minutes} minutes\n"
+                "Quality: stream copy (no re-encoding)\n"
                 "Send `.cancel` to stop."
             )
 
