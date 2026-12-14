@@ -11,7 +11,6 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Inspect application storage usage and temporary-folder size with `.storage`.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
-- Chat utilities: save, pin and unpin.
 - Chat ID lookup with `.id`, ping and system status.
 - Inspect advanced video/audio metadata with `.ffprobe` (FFprobe must be installed). The video is downloaded temporarily and deleted after inspection.
 - Online message translation using MyMemory (`.translate` for English, `.translate ru` for Russian). Source language is detected locally with the lightweight `langdetect` package; translation itself is online only.
