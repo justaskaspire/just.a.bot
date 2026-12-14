@@ -23,7 +23,7 @@ from utils.progress import fmt_bytes, progress_cb, make_bar
 P = Config.CMD_PREFIX
 
 
-async def _delete_later(message, delay=8):
+def _delete_later(message, delay=8):
     async def _cleanup():
         await asyncio.sleep(delay)
         try:
