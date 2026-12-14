@@ -306,7 +306,7 @@ async def cmd_screenshot(client, msg: Message):
                         raise RuntimeError("Telegram did not complete a screenshot upload.")
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
-        asyncio.create_task(_delete_later(status, 4))
+        _delete_later(status, 4)
 
     except OperationCancelled:
         if process and process.returncode is None:
@@ -314,7 +314,7 @@ async def cmd_screenshot(client, msg: Message):
             await process.wait()
         try:
             await status.edit("🛑 Screenshot extraction cancelled.")
-            asyncio.create_task(_delete_later(status, 3))
+            _delete_later(status, 3))
         except Exception:
             pass
     except Exception as exc:
