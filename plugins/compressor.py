@@ -91,8 +91,7 @@ async def cmd_compress(client, msg: Message):
         return
     if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
         note = await client.send_message(dest, "The replied file is not a recognized video.")
-        await asyncio.sleep(7)
-        await note.delete()
+        _delete_later(note, 7)
         return
 
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
