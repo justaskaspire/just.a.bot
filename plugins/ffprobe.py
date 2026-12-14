@@ -1,4 +1,4 @@
-"""Separate advanced video inspection and media-size commands."""
+"""Advanced video inspection command."""
 import asyncio
 import json
 import shutil
@@ -30,13 +30,6 @@ def _media(message):
     return None
 
 
-def _file_size(obj):
-    size = getattr(obj, "file_size", None)
-    if size is None:
-        return None
-    return f"{size / (1024 ** 2):.2f} MB"
-
-
 def _bitrate(value):
     try:
         rate = int(value)
@@ -57,25 +50,6 @@ def _rate(value):
         return f"{result:.3f}".rstrip("0").rstrip(".")
     except (TypeError, ValueError, ZeroDivisionError):
         return None
-
-
-@app.on_message(filters.me & filters.command("size", prefixes=P))
-async def cmd_size(client, msg: Message):
-    target = msg.reply_to_message
-    if not target:
-        await msg.edit(f"Reply to a media message with <code>{escape(P)}size</code>.", parse_mode=ParseMode.HTML)
-        return
-    obj = _media(target)
-    if obj is None:
-        # Include non-video media types too; this command reports the file size only.
-        for attr in ("photo", "audio", "voice", "sticker"):
-            obj = getattr(target, attr, None)
-            if obj is not None:
-                break
-    if obj is None or getattr(obj, "file_size", None) is None:
-        await msg.edit("File size unavailable for this message.")
-        return
-    await msg.edit(_file_size(obj) or "File size unavailable.")
 
 
 @app.on_message(filters.me & filters.command("ffprobe", prefixes=P))
