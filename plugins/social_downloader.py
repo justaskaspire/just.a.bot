@@ -333,6 +333,7 @@ async def cmd_social_download(client, msg: Message):
                 raise RuntimeError(f"Only {fmt_bytes(free)} disk space is free; need a {fmt_bytes(MIN_FREE_BYTES)} reserve.")
 
             if mode == "photo":
+                last_status_edit = 0.0
                 task = asyncio.create_task(
                     asyncio.to_thread(_download_photos_sync, url, work_dir, "tiktok" if "tiktok.com" in (urlparse(url).hostname or "").lower() else "instagram")
                 )
@@ -340,18 +341,21 @@ async def cmd_social_download(client, msg: Message):
                     await asyncio.sleep(0.5)
                     if is_cancelled(user_id):
                         state["cancelled"] = True
-                    current_photos = [
-                        p for p in work_dir.rglob("*")
-                        if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
-                    ]
-                    current_size = sum(p.stat().st_size for p in current_photos)
-                    await safe_edit(
-                        status,
-                        f"**Downloading social-media photos**\n"
-                        f"📸 Images: {len(current_photos)}/{MAX_PHOTOS} detected\n"
-                        f"📦 Downloaded: {fmt_bytes(current_size)}\n"
-                        f"⏱️ Elapsed: {fmt_eta(time.monotonic() - started)}"
-                    )
+                    now = time.monotonic()
+                    if now - last_status_edit >= 5:
+                        last_status_edit = now
+                        current_photos = [
+                            p for p in work_dir.rglob("*")
+                            if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+                        ]
+                        current_size = sum(p.stat().st_size for p in current_photos)
+                        await safe_edit(
+                            status,
+                            f"**Downloading social-media photos**\n"
+                            f"📸 Images: {len(current_photos)}/{MAX_PHOTOS} detected\n"
+                            f"📦 Downloaded: {fmt_bytes(current_size)}\n"
+                            f"⏱️ Elapsed: {fmt_eta(now - started)}"
+                        )
                 try:
                     result = await task
                 except Exception as photo_error:
@@ -374,11 +378,15 @@ async def cmd_social_download(client, msg: Message):
                     task = asyncio.create_task(
                         asyncio.to_thread(_download_sync, url, work_dir, "video", state)
                     )
+                    last_status_edit = 0.0
                     while not task.done():
                         await asyncio.sleep(0.5)
                         if is_cancelled(user_id):
                             state["cancelled"] = True
-                        await safe_edit(status, _progress_text(state, started, mode))
+                        now = time.monotonic()
+                        if now - last_status_edit >= 5:
+                            last_status_edit = now
+                            await safe_edit(status, _progress_text(state, started, mode))
                     try:
                         result = await task
                     except DownloadError as exc:
@@ -389,11 +397,15 @@ async def cmd_social_download(client, msg: Message):
                 task = asyncio.create_task(
                     asyncio.to_thread(_download_sync, url, work_dir, mode, state)
                 )
+                last_status_edit = 0.0
                 while not task.done():
                     await asyncio.sleep(0.5)
                     if is_cancelled(user_id):
                         state["cancelled"] = True
-                    await safe_edit(status, _progress_text(state, started, mode))
+                    now = time.monotonic()
+                    if now - last_status_edit >= 5:
+                        last_status_edit = now
+                        await safe_edit(status, _progress_text(state, started, mode))
                 try:
                     result = await task
                 except DownloadError as exc:
