@@ -6,7 +6,6 @@ Keep this list intentional: avoid wildcard imports and hidden plugin loading.
 from importlib import import_module
 
 PLUGIN_MODULES = (
-    "plugins.chat",
     "plugins.copy_ch",
     "plugins.core",
     "plugins.downloader",
