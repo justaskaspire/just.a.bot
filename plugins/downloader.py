@@ -15,7 +15,6 @@ import shutil
 import time
 import os
 import logging
-import psutil
 from pathlib import Path
 
 from pyrogram import filters, raw
@@ -25,6 +24,7 @@ from pyrogram.types import Message
 from bot import app
 from utils.jobs import jobs_job
 from utils.status import update_status
+from utils.resource_monitor import resource_line
 from config import Config
 from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar, fmt_speed
 from utils.helpers import (
@@ -201,9 +201,7 @@ TEMP.mkdir(exist_ok=True)
 def _initial_status(size: int, fname: str = "") -> str:
     s = fmt_bytes(size) if size else "?"
     bar = make_bar(0)
-    cpu  = psutil.cpu_percent(interval=None)
-    ram  = psutil.virtual_memory()
-    disk = psutil.disk_usage("/")
+    resources = resource_line()
     name_line = f"file: `{fname}`\n" if fname else ""
 
     return (
@@ -212,18 +210,14 @@ def _initial_status(size: int, fname: str = "") -> str:
         f"status: #Download \n"
         f"Size:  {s}\n"
         f"speed: ~ - (ETA: ~ 0:0)\n"
-        f"<blockquote>CPU: {cpu:.1f}% | "
-        f"FREE {fmt_bytes(disk.free)} | "
-        f"RAM {ram.percent:.1f}%</blockquote>"
+        f"{resources}"
     )
 
 
 def _upload_status(size: int, fname: str = "") -> str:
     s = fmt_bytes(size)
     bar = make_bar(0)
-    cpu  = psutil.cpu_percent(interval=None)
-    ram  = psutil.virtual_memory()
-    disk = psutil.disk_usage("/")
+    resources = resource_line()
     name_line = f"file: `{fname}`\n" if fname else ""
 
     return (
@@ -232,9 +226,7 @@ def _upload_status(size: int, fname: str = "") -> str:
         f"status: #upload \n"
         f"Size:  {s}\n"
         f"speed: ~ - (ETA: ~ 0:0)\n"
-        f"<blockquote>CPU: {cpu:.1f}% | "
-        f"FREE {fmt_bytes(disk.free)} | "
-        f"RAM {ram.percent:.1f}%</blockquote>"
+        f"{resources}"
     )
 
 async def _send_media(client, chat_id: int, path: str,
