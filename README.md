@@ -12,7 +12,6 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
 - Chat ID lookup with `.id`, ping and system status.
-- Inspect advanced video/audio metadata with `.ffprobe` (FFprobe must be installed). The video is downloaded temporarily and deleted after inspection.
 - Online message translation using MyMemory (`.translate` for English, `.translate ru` for Russian). Source language is detected locally with the lightweight `langdetect` package; translation itself is online only.
 - Translation sends replied text or captions to MyMemory. Each request is kept below the provider's 500-byte input limit. Long messages are split into sequential requests. MyMemory has a limited free daily quota; translation may stop when that quota is exhausted. No media is downloaded and no OCR is performed.
 - Optional automatic media copying from configured chats.
