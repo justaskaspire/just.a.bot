@@ -1,13 +1,11 @@
 """Online message translation through MyMemory.
 
-Source-language detection is local and lightweight (langdetect); translation is
-online only. MyMemory accepts at most 500 UTF-8 bytes per request.
+Source-language detection is loaded only when translation is requested.
 """
 import asyncio
 import html
 
 import aiohttp
-from langdetect import DetectorFactory, LangDetectException, detect
 from pyrogram import enums, filters
 from pyrogram.types import Message
 
@@ -20,7 +18,6 @@ API_URL = "https://api.mymemory.translated.net/get"
 MAX_INPUT_CHARS = 4500
 MAX_REQUEST_BYTES = 480
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=15, connect=7)
-DetectorFactory.seed = 0
 
 
 class TranslationError(RuntimeError):
@@ -29,13 +26,17 @@ class TranslationError(RuntimeError):
 
 def _detect_source(text: str) -> str:
     try:
+        from langdetect import DetectorFactory, LangDetectException, detect
+    except ImportError as exc:
+        raise TranslationError("Language detection is unavailable; check the langdetect installation.") from exc
+    DetectorFactory.seed = 0
+    try:
         language = detect(text)
     except LangDetectException as exc:
         raise TranslationError(
             "Could not identify the message language. Try a longer text."
         ) from exc
 
-    # MyMemory uses standard language codes; normalize common detector variants.
     aliases = {
         "zh-cn": "zh-CN",
         "zh-tw": "zh-TW",
@@ -82,11 +83,7 @@ def _split_utf8(text: str, max_bytes: int = MAX_REQUEST_BYTES) -> list[str]:
 async def _translate_chunk(
     session: aiohttp.ClientSession, text: str, source: str, target: str
 ) -> str:
-    params = {
-        "q": text,
-        "langpair": f"{source}|{target}",
-        "mt": "1",
-    }
+    params = {"q": text, "langpair": f"{source}|{target}", "mt": "1"}
     try:
         async with session.get(API_URL, params=params) as response:
             if response.status == 429:
@@ -105,12 +102,9 @@ async def _translate_chunk(
         raise TranslationError("MyMemory returned an unexpected response.")
     if data.get("quotaFinished"):
         raise TranslationError("MyMemory daily free quota has been used up.")
-
-    status = data.get("responseStatus")
-    if status != 200:
+    if data.get("responseStatus") != 200:
         detail = str(data.get("responseDetails") or "Translation was rejected.")
         raise TranslationError(detail[:180])
-
     translated = (data.get("responseData") or {}).get("translatedText")
     if not isinstance(translated, str) or not translated.strip():
         raise TranslationError("MyMemory returned an empty translation.")
@@ -121,20 +115,13 @@ async def _translate_text(text: str, target: str) -> tuple[str, str]:
     source = _detect_source(text)
     if source.lower() == target.lower():
         return text, source
-
     chunks = _split_utf8(text)
     translated_chunks = []
-    async with aiohttp.ClientSession(
-        timeout=REQUEST_TIMEOUT,
-        headers={"Accept": "application/json"},
-    ) as session:
+    async with aiohttp.ClientSession(timeout=REQUEST_TIMEOUT, headers={"Accept": "application/json"}) as session:
         for index, chunk in enumerate(chunks):
             if index:
                 await asyncio.sleep(0.35)
-            translated_chunks.append(
-                await _translate_chunk(session, chunk, source, target)
-            )
-
+            translated_chunks.append(await _translate_chunk(session, chunk, source, target))
     return " ".join(translated_chunks), source
 
 
@@ -149,26 +136,18 @@ async def cmd_translate(_, msg: Message):
         else:
             await msg.edit(f"Usage: {P}translate [ru] — reply to a message.")
             return
-
     replied = msg.reply_to_message
     if not replied:
         await msg.edit(f"Reply to a message and use {P}translate. Add 'ru' for Russian.")
         return
-
-    # Translate text or a media caption only. Never download or OCR media.
     source_text = replied.text or replied.caption
     if not source_text or not source_text.strip():
         await msg.edit("❌ The replied message has no text or caption to translate.")
         return
-
     source_text = source_text.strip()
     if len(source_text) > MAX_INPUT_CHARS:
-        await msg.edit(
-            f"❌ Message is too long ({len(source_text)} characters). "
-            f"Current limit: {MAX_INPUT_CHARS} characters."
-        )
+        await msg.edit(f"❌ Message is too long ({len(source_text)} characters). Current limit: {MAX_INPUT_CHARS} characters.")
         return
-
     await msg.edit("🌐 Translating with MyMemory...")
     try:
         translated, detected = await _translate_text(source_text, target)
@@ -179,10 +158,7 @@ async def cmd_translate(_, msg: Message):
             shortened = translated
             while len(html.escape(shortened)) > 3800:
                 shortened = shortened[: max(1, int(len(shortened) * 0.8))]
-            output = (
-                f"<b>{heading}</b>{language_note}\n\n{html.escape(shortened)}"
-                "\n\n<i>Translation shortened to fit Telegram.</i>"
-            )
+            output = f"<b>{heading}</b>{language_note}\n\n{html.escape(shortened)}\n\n<i>Translation shortened to fit Telegram.</i>"
         await msg.edit(output, parse_mode=enums.ParseMode.HTML, disable_web_page_preview=True)
     except TranslationError as exc:
         await msg.edit(f"❌ {html.escape(str(exc))[:900]}")
