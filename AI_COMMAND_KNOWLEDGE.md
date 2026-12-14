@@ -41,13 +41,13 @@ Downloads a range of Telegram messages beginning at the message ID in the URL an
 - End ID must be greater than or equal to the starting ID.
 - This command is handled by the jobs manager and requires access to the source chat.
 
-### `.ren <telegram_url> [end_message_id]`
+### `.ren <telegram_url> [end_message_id]` (maximum 200 messages per request)
 Forwards messages from a Telegram message URL without citing the original source.
 - URL only: forwards the single linked message.
 - URL plus end ID: forwards the range from the linked message ID through the end ID.
 - Example: `.ren https://t.me/channel/100 120`.
 
-### `.renfull <telegram_url> [end_message_id]`
+### `.renfull <telegram_url> [end_message_id]` (maximum 200 messages per request)
 Forwards the linked message or range while including attribution to the original source.
 - Example: `.renfull https://t.me/channel/100 120`.
 - Distinguish this from `.ren`: `.renfull` includes source attribution; `.ren` does not.
