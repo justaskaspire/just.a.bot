@@ -5,22 +5,13 @@ Comandos:
    .tts <lang> <text>    — Text to speech (uses gTTS)
 """
 import asyncio
-import io
 import os
-import sys
-import time
-import traceback
-from contextlib import redirect_stdout
-from datetime import datetime, timezone
 
-import aiohttp
 from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
 from config import Config
-from utils.helpers import run_cmd
-from utils.jobs import cancel_active_and_pause
 
 
 P = Config.CMD_PREFIX
@@ -67,20 +58,3 @@ async def cmd_tts(client, msg: Message):
         await status.edit("❌ Install `gTTS`: `pip install gTTS`")
     except Exception as e:
         await status.edit(f"❌ `{e}`")
-
-#.cancel
-@app.on_message(filters.me & filters.command("cancel", prefixes=P))
-async def cmd_cancel(client, msg: Message):
-
-    if not cancel_active_and_pause():
-        await msg.edit("**There is no active operation.**")
-        await asyncio.sleep(4)
-
-        try:
-            await msg.delete()
-        except Exception:
-            pass
-
-        return
-    await msg.delete()
-
