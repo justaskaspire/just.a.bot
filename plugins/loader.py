@@ -21,6 +21,7 @@ PLUGIN_MODULES = (
     "plugins.ai",
     "plugins.ai_manager_controls",
     "plugins.advanced_search",
+    "plugins.fixes",
     "utils.jobs",
     "storage_manager",
 )
