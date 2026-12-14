@@ -87,8 +87,7 @@ async def cmd_compress(client, msg: Message):
     media = get_media_info(source)
     if not media or media.get("type") not in ("video", "video_note", "animation", "document"):
         note = await client.send_message(dest, "Please reply to a video file.")
-        await asyncio.sleep(7)
-        await note.delete()
+        _delete_later(note, 7)
         return
     if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
         note = await client.send_message(dest, "The replied file is not a recognized video.")
