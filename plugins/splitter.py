@@ -11,6 +11,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import run_ffmpeg_process, stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
@@ -211,37 +212,24 @@ async def cmd_split(client, msg: Message):
             stderr=asyncio.subprocess.DEVNULL,
         )
 
-        last_edit = 0.0
-        while True:
+        async def report_split_progress(elapsed_us, now):
+            processed = min(100, elapsed_us / max(duration * 1_000_000, 1) * 100)
             try:
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-            except asyncio.TimeoutError:
-                if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
-                    raise OperationCancelled()
-                continue
-            if not line:
-                break
-            if is_cancelled(user_id):
-                process.terminate()
-                await process.wait()
-                raise OperationCancelled()
-            if line.startswith(b"out_time_ms="):
-                now = time.time()
-                if now - last_edit >= 6:
-                    last_edit = now
-                    elapsed_us = int(line.decode(errors="ignore").split("=", 1)[-1].strip() or 0)
-                    processed = min(100, elapsed_us / max(duration * 1_000_000, 1) * 100)
-                    await status.edit(
-                        "✂️ Splitting video...\n"
-                        f"Progress: {processed:.1f}%\n"
-                        f"Clip length: {minutes} minutes\n"
-                        "Quality: stream copy (no re-encoding)\n"
-                        "Send `.cancel` to stop."
-                    )
+                await status.edit(
+                    "✂️ Splitting video...\n"
+                    f"Progress: {processed:.1f}%\n"
+                    f"Clip length: {minutes} minutes\n"
+                    "Quality: stream copy (no re-encoding)\n"
+                    "Send `.cancel` to stop."
+                )
+            except Exception:
+                pass
 
-        return_code = await process.wait()
+        return_code, _ = await run_ffmpeg_process(
+            process, user_id, timeout_seconds=3600,
+            progress_callback=report_split_progress, progress_interval=6,
+        )
+
         if return_code != 0:
             raise RuntimeError(
                 "FFmpeg could not split this video. Its codec or container may be incompatible "
@@ -291,14 +279,14 @@ async def cmd_split(client, msg: Message):
 
     except OperationCancelled:
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         try:
             await status.edit("🛑 Video splitting cancelled.")
             _delete_later(status, 4)
         except Exception:
             pass
     except Exception as exc:
+        await stop_process(process)
         try:
             await status.edit(f"❌ Split failed: `{str(exc)[:900]}`")
         except Exception:

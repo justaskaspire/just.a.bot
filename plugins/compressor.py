@@ -1,15 +1,14 @@
 """Single-pass CRF video compression with live progress estimates."""
 import asyncio
-import os
 import shutil
 import time
 from pathlib import Path
 
-import psutil
 from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import run_ffmpeg_process, stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from config import Config
@@ -64,7 +63,7 @@ def _compression_status(progress, elapsed, output_size):
         f"📦 Output so far: {fmt_bytes(output_size)}\n\n"
         f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
         f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
-        "🎬 Resolution: 640×360\n"
+        "🎬 Max 640×640 · original aspect ratio · no upscaling\n"
         "🎞 FPS: 23\n"
         "🎚 Quality: CRF 26\n"
         "🔊 Audio: AAC 60 kbps\n\n"
@@ -148,7 +147,7 @@ async def cmd_compress(client, msg: Message):
         encode_started = time.monotonic()
         await safe_edit(status, _compression_status(0, 0, 0))
 
-        video_filter = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23"
+        video_filter = "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=23"
         args = [
             ffmpeg, "-y", "-i", str(actual_input),
             "-map", "0:v:0", "-vf", video_filter,
@@ -162,36 +161,16 @@ async def cmd_compress(client, msg: Message):
         process = await asyncio.create_subprocess_exec(
             *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
-        last_edit = 0.0
-        while True:
-            try:
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-            except asyncio.TimeoutError:
-                if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
-                    raise OperationCancelled()
-                continue
-            if not line:
-                break
-            if is_cancelled(user_id):
-                process.terminate()
-                await process.wait()
-                raise OperationCancelled()
-            if line.startswith(b"out_time_ms="):
-                now = time.monotonic()
-                if now - last_edit >= 3:
-                    last_edit = now
-                    try:
-                        elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
-                    except (ValueError, IndexError):
-                        elapsed_us = 0
-                    progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
-                    output_size = output_path.stat().st_size if output_path.exists() else 0
-                    elapsed = time.monotonic() - encode_started
-                    await safe_edit(status, _compression_status(progress, elapsed, output_size))
+        async def report_compression_progress(elapsed_us, now):
+            progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
+            output_size = output_path.stat().st_size if output_path.exists() else 0
+            elapsed = now - encode_started
+            await safe_edit(status, _compression_status(progress, elapsed, output_size))
 
-        return_code = await process.wait()
+        return_code, _ = await run_ffmpeg_process(
+            process, user_id, timeout_seconds=3600,
+            progress_callback=report_compression_progress, progress_interval=3,
+        )
         if return_code != 0:
             raise RuntimeError("FFmpeg single-pass encoding failed.")
 
@@ -219,10 +198,10 @@ async def cmd_compress(client, msg: Message):
 
     except OperationCancelled:
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         await safe_edit(status, "🛑 Compression cancelled.")
     except Exception as e:
+        await stop_process(process)
         try:
             await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")
         except Exception:

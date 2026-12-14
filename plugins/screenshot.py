@@ -6,11 +6,11 @@ import shutil
 import time
 from pathlib import Path
 
-import psutil
 from pyrogram import filters
-from pyrogram.types import InputMediaPhoto, Message
+from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import run_ffmpeg_process, stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
@@ -227,29 +227,9 @@ async def cmd_screenshot(client, msg: Message):
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
-            communicate_task = asyncio.create_task(process.communicate())
-            # Seeking and decoding can be slow on constrained hosts, especially
-            # for long-GOP or high-resolution source videos. Allow more time,
-            # but keep cancellation responsive and always reap the child process.
-            deadline = time.monotonic() + 120
-            while not communicate_task.done():
-                if is_cancelled(user_id):
-                    process.kill()
-                    await communicate_task
-                    await process.wait()
-                    raise OperationCancelled()
-                if time.monotonic() >= deadline:
-                    process.kill()
-                    _, timeout_stderr = await communicate_task
-                    await process.wait()
-                    detail = timeout_stderr.decode(errors="replace").strip()[-250:]
-                    raise RuntimeError(
-                        f"FFmpeg timed out extracting frame {index} after 120 seconds."
-                        + (f" {detail}" if detail else "")
-                    )
-                await asyncio.wait({communicate_task}, timeout=0.5)
-            _, stderr = communicate_task.result()
-            await process.wait()
+            _, stderr = await run_ffmpeg_process(
+                process, user_id, timeout_seconds=120, capture_stderr=True,
+            )
             if process.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
                 detail = stderr.decode(errors="replace").strip()[-250:]
                 raise RuntimeError(
@@ -318,6 +298,7 @@ async def cmd_screenshot(client, msg: Message):
         except Exception:
             pass
     except Exception as exc:
+        await stop_process(process)
         try:
             await status.edit(f"❌ Screenshot failed: `{str(exc)[:700]}`")
         except Exception:

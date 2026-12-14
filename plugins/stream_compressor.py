@@ -9,6 +9,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import run_ffmpeg_process, stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from config import Config
 from utils.jobs import jobs_job
@@ -43,7 +44,7 @@ def _status(progress, elapsed, output_size, downloaded, total):
         f"📦 Output: {fmt_bytes(output_size)}\n"
         f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
         f"⏳ ETA: ~{fmt_eta(eta)}\n\n"
-        "🎬 640×360 · 23 FPS · H.264 CRF 26\n"
+        "🎬 Max 640×640 · aspect ratio preserved · no upscaling · 23 FPS · H.264 CRF 26\n"
         "🔊 AAC 60 kbps\n"
         f"Send `{P}cancel` to stop."
     )
@@ -81,7 +82,8 @@ async def cmd_streamcompress(client, msg: Message):
 
     # Input is streamed from Telegram; only the encoded output needs local disk.
     free_disk = storage_headroom_bytes()
-    if free_disk < RESERVE_BYTES + 50 * 1024 * 1024:
+    required_start = (total if total else 0) + RESERVE_BYTES + 50 * 1024 * 1024
+    if free_disk < required_start:
         await client.send_message(
             dest,
             "❌ Not enough free disk space for a safe output file. "
@@ -93,6 +95,7 @@ async def cmd_streamcompress(client, msg: Message):
     work_dir = TEMP / f"streamcompress_{msg.id}"
     work_dir.mkdir(parents=True, exist_ok=True)
     output_path = work_dir / "stream-compressed.mp4"
+    input_path = work_dir / "streamed-input.mp4"
     status_ui = get_status(msg)
     if status_ui:
         status = status_ui.message
@@ -111,7 +114,7 @@ async def cmd_streamcompress(client, msg: Message):
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-i", "pipe:0",
             "-map", "0:v:0", "-vf",
-            "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23",
+            "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=23",
             "-threads", "1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
             "-pix_fmt", "yuv420p", "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
             "-f", "mp4", "-movflags", "+faststart",
@@ -124,13 +127,27 @@ async def cmd_streamcompress(client, msg: Message):
 
         async def feed_telegram_stream():
             nonlocal downloaded
+            pipe_open = True
+            last_storage_check = 0
             try:
-                async for chunk in client.stream_media(source):
-                    if is_cancelled(user_id):
-                        raise OperationCancelled()
-                    process.stdin.write(chunk)
-                    await process.stdin.drain()
-                    downloaded += len(chunk)
+                # Cache the incoming stream once. If FFmpeg needs a seekable MP4,
+                # retry from this cache instead of downloading the media again.
+                with input_path.open("wb") as cached:
+                    async for chunk in client.stream_media(source):
+                        if is_cancelled(user_id):
+                            raise OperationCancelled()
+                        cached.write(chunk)
+                        downloaded += len(chunk)
+                        if downloaded - last_storage_check >= 8 * 1024 * 1024:
+                            last_storage_check = downloaded
+                            if storage_headroom_bytes() < RESERVE_BYTES + 50 * 1024 * 1024:
+                                raise RuntimeError("Storage safety reserve reached while caching the incoming stream.")
+                        if pipe_open:
+                            try:
+                                process.stdin.write(chunk)
+                                await process.stdin.drain()
+                            except (BrokenPipeError, ConnectionResetError):
+                                pipe_open = False
             finally:
                 if process.stdin and not process.stdin.is_closing():
                     process.stdin.close()
@@ -141,44 +158,26 @@ async def cmd_streamcompress(client, msg: Message):
 
         producer = asyncio.create_task(feed_telegram_stream())
         set_phase(user_id, "compressing")
-        last_edit = 0.0
-        while True:
-            try:
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-            except asyncio.TimeoutError:
-                if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
-                    raise OperationCancelled()
-                continue
-            if not line:
-                break
-            if is_cancelled(user_id):
-                raise OperationCancelled()
-            if line.startswith(b"out_time_ms="):
-                now = time.monotonic()
-                if now - last_edit >= 3:
-                    last_edit = now
-                    try:
-                        out_us = int(line.decode().strip().split("=", 1)[1] or 0)
-                    except (ValueError, IndexError):
-                        out_us = 0
-                    progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
-                    elapsed = time.monotonic() - started
-                    out_size = output_path.stat().st_size if output_path.exists() else 0
-                    if storage_headroom_bytes() < RESERVE_BYTES:
-                        raise RuntimeError("Storage safety reserve reached during encoding.")
-                    await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
+        async def report_stream_progress(out_us, now):
+            progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
+            elapsed = now - started
+            out_size = output_path.stat().st_size if output_path.exists() else 0
+            if storage_headroom_bytes() < RESERVE_BYTES:
+                raise RuntimeError("Storage safety reserve reached during encoding.")
+            await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
+
+        return_code, _ = await run_ffmpeg_process(
+            process, user_id, timeout_seconds=3600,
+            progress_callback=report_stream_progress, progress_interval=3,
+        )
 
         # FFmpeg may reject MP4 streams that need random access. In that case,
         # retry from a temporary seekable file, but only when disk headroom is known.
         producer_error = None
-        if not producer.done():
-            producer.cancel()
+        # Finish caching the stream if FFmpeg exits early on a non-faststart MP4.
         producer_result = await asyncio.gather(producer, return_exceptions=True)
         if producer_result and isinstance(producer_result[0], BaseException):
             producer_error = producer_result[0]
-        return_code = await process.wait()
 
         if return_code != 0 or producer_error:
             if is_cancelled(user_id):
@@ -189,7 +188,7 @@ async def cmd_streamcompress(client, msg: Message):
                     "cannot safely reserve disk for the fallback."
                 )
             free_disk = storage_headroom_bytes()
-            required_free = total + RESERVE_BYTES + 50 * 1024 * 1024
+            required_free = RESERVE_BYTES + 50 * 1024 * 1024
             if free_disk < required_free:
                 raise RuntimeError(
                     "This MP4 needs a seekable input, but there is not enough disk "
@@ -198,21 +197,11 @@ async def cmd_streamcompress(client, msg: Message):
 
             await safe_edit(
                 status,
-                "🔁 This MP4 needs a seekable input. Downloading a temporary copy "
-                "and retrying with FFmpeg..."
+                "🔁 This MP4 needs a seekable input. Reusing the streamed temporary copy..."
             )
-            input_path = work_dir / "seekable-input.mp4"
             output_path.unlink(missing_ok=True)
-            set_phase(user_id, "downloading")
-            downloaded_path = await client.download_media(
-                source, file_name=str(input_path), progress=progress_cb,
-                progress_args=(status, time.time(), [0.0], "Download", "Seekable fallback", user_id, client),
-            )
-            if is_cancelled(user_id):
-                raise OperationCancelled()
-            if not downloaded_path or not input_path.exists() or input_path.stat().st_size == 0:
-                raise RuntimeError("Could not download a temporary seekable input.")
-
+            if not input_path.exists() or input_path.stat().st_size == 0:
+                raise RuntimeError("The streamed input cache is missing or empty.")
             fallback_args = list(args)
             fallback_args[fallback_args.index("pipe:0")] = str(input_path)
             set_phase(user_id, "compressing")
@@ -221,26 +210,24 @@ async def cmd_streamcompress(client, msg: Message):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )
-            fallback_stderr = b""
-            while True:
-                if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
-                    raise OperationCancelled()
-                try:
-                    line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-                except asyncio.TimeoutError:
-                    continue
-                if not line:
-                    break
-            await process.wait()
-            if process.returncode != 0:
-                detail = fallback_stderr.decode(errors="replace").strip()
-                raise RuntimeError(
-                    "FFmpeg could not process this MP4 even with a seekable input"
-                    + (f": {detail[:220]}" if detail else ".")
+            fallback_started = time.monotonic()
+
+            async def report_fallback_progress(out_us, now):
+                progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
+                out_size = output_path.stat().st_size if output_path.exists() else 0
+                await safe_edit(
+                    status,
+                    _status(progress, now - fallback_started, out_size, downloaded, total)
                 )
+
+            return_code, _ = await run_ffmpeg_process(
+                process, user_id, timeout_seconds=3600,
+                progress_callback=report_fallback_progress, progress_interval=3,
+            )
+            if return_code != 0:
+                raise RuntimeError("FFmpeg could not process this MP4 even with a seekable input.")
             downloaded = input_path.stat().st_size
+        input_path.unlink(missing_ok=True)
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg produced no output.")
         if storage_headroom_bytes() < RESERVE_BYTES:
@@ -266,16 +253,15 @@ async def cmd_streamcompress(client, msg: Message):
             producer.cancel()
             await asyncio.gather(producer, return_exceptions=True)
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         await safe_edit(status, "🛑 Streaming compression cancelled.")
     except Exception as exc:
+        await stop_process(process)
         if producer and not producer.done():
             producer.cancel()
             await asyncio.gather(producer, return_exceptions=True)
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         await safe_edit(status, f"❌ Streaming compression failed: `{str(exc)[:300]}`")
         raise
     finally:

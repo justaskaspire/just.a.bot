@@ -1,5 +1,4 @@
-from pyrogram import Client
-from pyrogram.filters import chat, media, video, photo 
+from pyrogram.filters import chat, media
 from pyrogram.types import Message
 from pyrogram.errors import FloodWait
 from bot import app

@@ -17,9 +17,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-import psutil
 from pyrogram import filters
-from pyrogram.types import InputMediaPhoto, Message
+from pyrogram.types import Message
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
 from utils.cancel_state import OperationCancelled, is_cancelled, start_phase
@@ -208,7 +207,7 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         })
     else:
         options.update({
-            "format": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/best[height<=720]/best",
+            "format": "bv*[height<=1280][width<=1280][ext=mp4]+ba[ext=m4a]/b[height<=1280][width<=1280][ext=mp4]/best[height<=1280][width<=1280]/best",
             "merge_output_format": "mp4",
         })
 

@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import run_ffmpeg_process, stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
@@ -197,35 +198,15 @@ async def cmd_extract_audio(client, msg: Message):
             *_audio_command(ffmpeg, actual_input, output_path, fmt),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
         )
-        last_edit = 0.0
-        while True:
-            try:
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-            except asyncio.TimeoutError:
-                if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
-                    raise OperationCancelled()
-                continue
-            if not line:
-                break
-            if is_cancelled(user_id):
-                process.terminate()
-                await process.wait()
-                raise OperationCancelled()
-            if line.startswith(b"out_time_ms="):
-                now = time.monotonic()
-                if now - last_edit >= 3:
-                    last_edit = now
-                    try:
-                        elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
-                    except (ValueError, IndexError):
-                        elapsed_us = 0
-                    pct = min(99.9, max(0.0, elapsed_us / max(info["duration"] * 1_000_000, 1) * 100))
-                    current = output_path.stat().st_size if output_path.exists() else 0
-                    await safe_edit(status, _status(pct, now - started, current, target, fmt))
+        async def report_audio_progress(elapsed_us, now):
+            pct = min(99.9, max(0.0, elapsed_us / max(info["duration"] * 1_000_000, 1) * 100))
+            current = output_path.stat().st_size if output_path.exists() else 0
+            await safe_edit(status, _status(pct, now - started, current, target, fmt))
 
-        return_code = await process.wait()
+        return_code, _ = await run_ffmpeg_process(
+            process, user_id, timeout_seconds=3600,
+            progress_callback=report_audio_progress, progress_interval=3,
+        )
         if return_code != 0:
             raise RuntimeError("FFmpeg audio extraction failed.")
         if not output_path.exists() or output_path.stat().st_size == 0:
@@ -258,11 +239,11 @@ async def cmd_extract_audio(client, msg: Message):
 
     except OperationCancelled:
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         await safe_edit(status, "🛑 Audio extraction cancelled.")
         _delete_later(status, 3)
     except Exception as e:
+        await stop_process(process)
         try:
             await safe_edit(status, f"❌ Audio extraction failed: `{str(e)[:250]}`")
         except Exception:
