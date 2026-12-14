@@ -137,15 +137,6 @@ Displays container CPU/RAM information, app-directory footprint, temporary-folde
 - The old `.storage clean` subcommand has been removed; 
 - Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
 
-### `.del`
-- Reply to a message and send `.del` to delete the replied-to message.
-- Delete a range with `.del <chat_id> <start_id> <end_id>`.
-- Example: `.del -100123456789 20 30`.
-- Maximum range: 5,000 message IDs per request.
-- This is destructive. The user must run it themselves and verify the chat ID and range.
-
-## Language and AI utilities
-
 ### `.translate [ru]`
 Reply to a text or caption message.
 - `.translate` translates to English.
