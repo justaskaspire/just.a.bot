@@ -19,9 +19,8 @@ from urllib.parse import urlparse
 
 from pyrogram import filters
 from pyrogram.types import Message
-from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadError
 from utils.cancel_state import OperationCancelled, is_cancelled, start_phase
+from utils.p3_policy import is_drm_protected
 
 from bot import app
 from utils.resource_monitor import storage_headroom_bytes
@@ -169,6 +168,10 @@ def _download_photos_sync(url: str, work_dir: Path, platform: str):
 
 
 def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
+    # Import yt-dlp only when a download job actually starts.
+    from yt_dlp import YoutubeDL
+    from yt_dlp.utils import DownloadError
+
     def hook(data):
         if state.get("cancelled"):
             raise DownloadError("Download cancelled by user.")
@@ -179,7 +182,13 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         state["eta"] = data.get("eta")
         state["filename"] = Path(data.get("filename") or "").name
 
+    def drm_filter(info, *, incomplete=False):
+        if is_drm_protected(info):
+            return "DRM-protected media is not supported; only accessible, non-DRM media can be downloaded."
+        return None
+
     options = {
+        "match_filter": drm_filter,
         "outtmpl": str(work_dir / "%(title).70s-%(id)s.%(ext)s"),
         "noplaylist": mode != "photo",
         "quiet": True,
@@ -264,6 +273,8 @@ def _progress_text(state: dict, started: float, mode: str) -> str:
 @app.on_message(filters.me & filters.command("dl", prefixes=P))
 @jobs_job("Social download")
 async def cmd_social_download(client, msg: Message):
+    from yt_dlp.utils import DownloadError
+
     args = (msg.text or "").split()
     if len(args) < 2:
         await msg.edit(
@@ -271,7 +282,7 @@ async def cmd_social_download(client, msg: Message):
             f"Usage: `{P}dl <url>` — video; Instagram /p/ auto-detects photos\n"
             f"`{P}dl <url> audio` — MP3 audio\n"
             f"`{P}dl <Instagram/TikTok url> photo` — photo(s)\n\n"
-            "Supported: YouTube, Instagram and TikTok."
+            "Supported: YouTube, Instagram and TikTok. DRM-protected media is not supported."
         )
         return
 

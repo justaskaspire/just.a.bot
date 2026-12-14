@@ -29,6 +29,7 @@ from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar
 from utils.helpers import (
     parse_tg_url, get_media_info, safe_filename, unique_path, first_url
 )
+from utils.p3_policy import is_telegram_content_protected
 from utils.cancel_state import (
     start_phase, set_phase, get_phase, is_cancelled,
     request_cancel, clear as clear_cancel,
@@ -309,6 +310,11 @@ async def _download_and_send(client, source_msg: Message,
     Core routine: download media from source_msg, upload to dest_chat.
     Edits status_msg throughout.  Returns True on success.
     """
+    if is_telegram_content_protected(source_msg):
+        raise PermissionError(
+            "Telegram marks this message as protected content. JustaBot will not download or copy it."
+        )
+
     media = get_media_info(source_msg)
 
     # For a single unprotected media message with no requested rename, ask

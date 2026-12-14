@@ -16,7 +16,7 @@ The user must run the normal command themselves. Never invent syntax or options.
 ## Download and forwarding
 
 ### `.dl <url> [audio|photo]`
-Downloads supported media from YouTube, Instagram, or TikTok.
+Downloads accessible, non-DRM media from YouTube, Instagram, or TikTok. DRM-protected media is not supported.
 - Default mode is video.
 - Add `audio` to request MP3 audio.
 - Add `photo` for photo downloads; photo mode supports Instagram and TikTok.
@@ -41,13 +41,13 @@ Downloads a range of Telegram messages beginning at the message ID in the URL an
 - End ID must be greater than or equal to the starting ID.
 - This command is handled by the jobs manager and requires access to the source chat.
 
-### `.ren <telegram_url> [end_message_id]`
+### `.ren <telegram_url> [end_message_id]` (maximum 200 messages per request)
 Forwards messages from a Telegram message URL without citing the original source.
 - URL only: forwards the single linked message.
 - URL plus end ID: forwards the range from the linked message ID through the end ID.
 - Example: `.ren https://t.me/channel/100 120`.
 
-### `.renfull <telegram_url> [end_message_id]`
+### `.renfull <telegram_url> [end_message_id]` (maximum 200 messages per request)
 Forwards the linked message or range while including attribution to the original source.
 - Example: `.renfull https://t.me/channel/100 120`.
 - Distinguish this from `.ren`: `.renfull` includes source attribution; `.ren` does not.
@@ -129,7 +129,7 @@ Displays container CPU/RAM information, app-directory footprint, temporary-folde
 - `.storage`: shows filesystem totals/free space, a 150 MiB monitoring reserve, temporary-folder size/file count, and a health label.
 - `.storage reserve`: explains the configured monitoring reserve.
 - The old `.storage jobs` subcommand has been removed; use `.jobs` instead.
-- Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
+- Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not reject downloads or processing jobs. A separate low-storage job guard is not part of this command's guarantee.
 
 ## Language and AI utilities
 
