@@ -88,3 +88,11 @@ def command_status(title, stage="⚙️ Processing"):
                 clear_status(command_message)
         return wrapped
     return decorate
+
+
+async def update_status(command_message, stage, detail=None):
+    """Update an existing queued or decorated command status, if one exists."""
+    status = get_status(command_message)
+    if status:
+        await status.update(stage, detail)
+    return status
