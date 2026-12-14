@@ -189,7 +189,7 @@ async def cmd_rename_forward(client, msg: Message):
     # Reenviar mensajes uno por uno
     for i, msg_id in enumerate(range(start_id, start_id + total), 1):
         # Intentar reenviar
-        success_flag, wait_time = await _forward_without_cite(
+        success_flag, _ = await _forward_without_cite(
             client, dest_chat, from_chat, msg_id
         )
         
