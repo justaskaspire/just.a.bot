@@ -149,7 +149,7 @@ async def clear_jobs(_, msg: Message):
     while _waiting_jobs:
         job = _waiting_jobs.popleft()
         job["status"] = "cancelled"
-        job["status_ui"].update("🛑 Removed from queue")
+        await job["status_ui"].update("🛑 Removed from queue")
         clear_status(job["message"])
         _history.appendleft(job)
     await msg.edit(f"🧹 Removed {count} waiting job(s). The running job was not interrupted.")
