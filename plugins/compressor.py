@@ -1,11 +1,9 @@
 """Single-pass CRF video compression with live progress estimates."""
 import asyncio
-import os
 import shutil
 import time
 from pathlib import Path
 
-import psutil
 from pyrogram import filters
 from pyrogram.types import Message
 
