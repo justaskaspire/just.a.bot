@@ -16,7 +16,7 @@ The user must run the normal command themselves. Never invent syntax or options.
 ## Download and forwarding
 
 ### `.dl <url> [audio|photo]`
-Downloads supported media from YouTube, Instagram, or TikTok.
+Downloads accessible, non-DRM media from YouTube, Instagram, or TikTok. DRM-protected media is not supported.
 - Default mode is video.
 - Add `audio` to request MP3 audio.
 - Add `photo` for photo downloads; photo mode supports Instagram and TikTok.
@@ -129,7 +129,7 @@ Displays container CPU/RAM information, app-directory footprint, temporary-folde
 - `.storage`: shows filesystem totals/free space, a 150 MiB monitoring reserve, temporary-folder size/file count, and a health label.
 - `.storage reserve`: explains the configured monitoring reserve.
 - The old `.storage jobs` subcommand has been removed; use `.jobs` instead.
-- Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not yet reject downloads or processing jobs.
+- Important: filesystem figures may differ from the hosting provider's storage quota. The reserve currently monitors/reports status only; it does not reject downloads or processing jobs. A separate low-storage job guard is not part of this command's guarantee.
 
 ## Language and AI utilities
 
