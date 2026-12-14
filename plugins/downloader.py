@@ -39,6 +39,17 @@ from utils.cancel_state import (
 logger = logging.getLogger(__name__)
 
 
+def _delete_later(message, delay=8):
+    """Delete transient notices without holding the single job worker."""
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
+
+
 def _log_unrecognized_media(msg: Message) -> None:
     """Log media structure without recording message text, captions, or file contents."""
     raw_media = getattr(msg, "media", None)
@@ -301,6 +312,25 @@ async def _download_and_send(client, source_msg: Message,
     """
     media = get_media_info(source_msg)
 
+    # For a single unprotected media message with no requested rename, ask
+    # Telegram to copy it server-side. This avoids downloading and re-uploading
+    # the same bytes through the bot container.
+    if (
+        media
+        and not custom_name
+        and not getattr(source_msg, "media_group_id", None)
+        and not getattr(source_msg, "has_protected_content", False)
+    ):
+        await status_msg.edit("📤 Copying media directly on Telegram...")
+        copied = await client.copy_message(
+            dest_chat, source_msg.chat.id, source_msg.id
+        )
+        if copied is None:
+            raise RuntimeError("Telegram did not complete the server-side media copy.")
+        await status_msg.edit("✅ Media copied successfully. No local download was needed.")
+        _delete_later(status_msg, 8)
+        return True
+
     # A URL may resolve to an album message whose individual media fields are
     # missing. In that case, ask Pyrogram for the complete media group and use
     # a supported media item from the returned messages.
@@ -358,7 +388,7 @@ async def _download_and_send(client, source_msg: Message,
             f"**File is too large:** `{fmt_bytes(media['size'])}`. "
             f"Configured limit: `{fmt_bytes(MAX_B)}`."
         )
-        return False
+        raise ValueError(f"Media exceeds configured download limit ({fmt_bytes(MAX_B)}).")
 
     # ── Text-only message ────────────────────────────────────────────────────
     if not media:
@@ -416,7 +446,7 @@ async def _download_and_send(client, source_msg: Message,
             raise OperationCancelled("Download cancelled")
         if not downloaded:
             await status_msg.edit("**download_media returned None**")
-            return False
+            raise RuntimeError("Telegram did not return a downloaded media file.")
             
 
         dl_path   = Path(downloaded)
@@ -453,8 +483,7 @@ async def _download_and_send(client, source_msg: Message,
             f"**Size:** `{fmt_bytes(file_size)}`\n"
             f"**Total time:** `{time_str}`"
         )
-        await asyncio.sleep(10)
-        await status_msg.delete()
+        _delete_later(status_msg, 10)
         return True
         
     except OperationCancelled:
@@ -468,24 +497,23 @@ async def _download_and_send(client, source_msg: Message,
             msg = "**Upload cancelled**"
 
         await status_msg.edit(msg)
-        await asyncio.sleep(2)
-        await status_msg.delete()
+        _delete_later(status_msg, 2)
     
     except FloodWait as e:
         await status_msg.edit(f" **Flood wait:** wait `{e.value}s` and try again.")
-        return False
+        raise
     except ChannelPrivate:
         await status_msg.edit("**Private channel** — join the channel first, then try again.")
-        return False
+        raise
     except (PeerIdInvalid, ValueError) as e:
         await status_msg.edit(f"**Chat not found:** `{e}`")
-        return False
+        raise
     except RPCError as e:
         await status_msg.edit(f"**Error RPC:** `{e}`")
-        return False
+        raise
     except Exception as e:
         await status_msg.edit(f"**Unexpected error:** `{e}`")
-        return False
+        raise
     finally:
         # The jobs worker owns cancellation-state cleanup. Keep it alive across
         # every item in .batch so .cancel also stops between messages.
@@ -540,10 +568,12 @@ async def cmd_get(client, msg: Message):
                 source = await client.get_messages(info["chat_id"], info["msg_id"])
             except Exception as e:
                 note = await client.send_message(dest, f"❌ **Error resolving URL:** `{e}`")
-                await asyncio.sleep(6); await note.delete(); return
+                _delete_later(note, 6)
+                raise
         else:
             note = await client.send_message(dest, "❌ Unrecognized URL. Use `https://t.me/...`")
-            await asyncio.sleep(6); await note.delete(); return
+            _delete_later(note, 6)
+            return
 
     elif msg.reply_to_message:
         source = msg.reply_to_message
@@ -570,11 +600,13 @@ async def cmd_get(client, msg: Message):
             f"• `{P}get https://t.me/canal/id nuevo_nombre.mp4`\n"
             f"• Reply to a message and use `{P}get nuevo_nombre.mp4`"
         )
-        await asyncio.sleep(8); await note.delete(); return
+        _delete_later(note, 8)
+        return
 
     if not source or source.empty:
         note = await client.send_message(dest, "❌ **Message not found or empty.**")
-        await asyncio.sleep(6); await note.delete(); return
+        _delete_later(note, 6)
+        return
 
     # Post status message and start
     await update_status(msg, "📥 Preparing Telegram download", "Source message found; checking its media details.")
@@ -601,7 +633,8 @@ async def cmd_batch(client, msg: Message):
             f"❓ **Usage:** `{P}batch https://t.me/canal/start_id end_id`\n"
             f"Maximum {MAX_R} messages per request."
         )
-        await asyncio.sleep(8); await note.delete(); return
+        _delete_later(note, 8)
+        return
 
     url_arg = args[1]
     try:
@@ -614,14 +647,16 @@ async def cmd_batch(client, msg: Message):
             )
     except Exception as e:
         note = await client.send_message(dest, f"❌ **Invalid argument:** `{e}`")
-        await asyncio.sleep(6); await note.delete(); return
+        _delete_later(note, 6)
+        return
 
     start_id = info["msg_id"]
     chat_id  = info["chat_id"]
 
     if end_id < start_id:
         note = await client.send_message(dest, "❌ **end_id** must be greater than or equal to the URL message ID.")
-        await asyncio.sleep(6); await note.delete(); return
+        _delete_later(note, 6)
+        return
 
     total = min(end_id - start_id + 1, MAX_R)
     ids   = list(range(start_id, start_id + total))
@@ -661,11 +696,10 @@ async def cmd_batch(client, msg: Message):
         except Exception as e:
             err += 1
             note = await client.send_message(dest, f"⚠️ `msg {mid}`: `{e}`")
-            await asyncio.sleep(4); await note.delete()
+            _delete_later(note, 4)
 
-        # Throttle between messages
-        if i < total:
-            await asyncio.sleep(1.5)
+        # Process the next message immediately; Telegram's own flood-wait
+        # responses remain the authoritative rate limiter.
 
       if is_cancelled(user_id):
           raise OperationCancelled("Batch cancelled")
@@ -675,7 +709,6 @@ async def cmd_batch(client, msg: Message):
         f"**Errors:** `{err}`\n"
         f"**Total:** `{total}`"
     )
-      await asyncio.sleep(15)
-      await status.delete()
+      _delete_later(status, 15)
     except OperationCancelled:
       await status.edit(f"🛑 **Batch cancelled**\n\n**OK:** `{ok}`\n**Errors:** `{err}`\n**Total:** `{total}`")

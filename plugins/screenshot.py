@@ -11,6 +11,7 @@ from pyrogram import filters
 from pyrogram.types import InputMediaPhoto, Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
 from config import Config
@@ -21,6 +22,16 @@ from utils.helpers import get_media_info
 from utils.progress import fmt_bytes, progress_cb, make_bar
 
 P = Config.CMD_PREFIX
+
+
+def _delete_later(message, delay=8):
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
@@ -154,7 +165,7 @@ async def cmd_screenshot(client, msg: Message):
     work_dir.mkdir(parents=True, exist_ok=True)
 
     # The original video and generated JPEGs coexist until upload completes.
-    free_disk = psutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     required = (size + 20 * 1024 * 1024) if size else 50 * 1024 * 1024
     if free_disk < required:
         shutil.rmtree(work_dir, ignore_errors=True)
@@ -295,8 +306,7 @@ async def cmd_screenshot(client, msg: Message):
                         raise RuntimeError("Telegram did not complete a screenshot upload.")
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
-        await asyncio.sleep(4)
-        await status.delete()
+        _delete_later(status, 4)
 
     except OperationCancelled:
         if process and process.returncode is None:
@@ -304,8 +314,7 @@ async def cmd_screenshot(client, msg: Message):
             await process.wait()
         try:
             await status.edit("🛑 Screenshot extraction cancelled.")
-            await asyncio.sleep(3)
-            await status.delete()
+            _delete_later(status, 3)
         except Exception:
             pass
     except Exception as exc:
@@ -313,6 +322,7 @@ async def cmd_screenshot(client, msg: Message):
             await status.edit(f"❌ Screenshot failed: `{str(exc)[:700]}`")
         except Exception:
             pass
+        raise
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)

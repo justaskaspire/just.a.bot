@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from utils.status import update_status
 from config import Config
@@ -20,6 +21,16 @@ from utils.helpers import get_media_info
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 
 P = Config.CMD_PREFIX
+
+
+def _delete_later(message, delay=8):
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
@@ -135,7 +146,7 @@ async def cmd_extract_audio(client, msg: Message):
     if size and size > Config.MAX_DL_BYTES:
         await client.send_message(dest, f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
         return
-    free_disk = psutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     if size and free_disk < max(40 * 1024 * 1024, int(size * 1.25)):
         await client.send_message(
             dest,
@@ -171,7 +182,7 @@ async def cmd_extract_audio(client, msg: Message):
         info = await _probe_audio(ffprobe, actual_input)
         target = _target_bytes(fmt, info)
         # The source and output coexist in temp/. Avoid starting an output that cannot fit.
-        free_now = psutil.disk_usage(str(TEMP)).free
+        free_now = storage_headroom_bytes()
         if free_now < target + 15 * 1024 * 1024:
             raise RuntimeError(
                 f"Not enough free disk space. Estimated output: {target / (1024 ** 2):.2f} MB; "
@@ -250,13 +261,13 @@ async def cmd_extract_audio(client, msg: Message):
             process.terminate()
             await process.wait()
         await safe_edit(status, "🛑 Audio extraction cancelled.")
-        await asyncio.sleep(3)
-        await status.delete()
+        _delete_later(status, 3)
     except Exception as e:
         try:
             await safe_edit(status, f"❌ Audio extraction failed: `{str(e)[:250]}`")
         except Exception:
             pass
+        raise
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)

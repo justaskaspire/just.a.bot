@@ -108,6 +108,17 @@ def _message_prompt(message):
 
 
 async def _download_media(client, media_message, destination):
+    # Telegram exposes media size in the message metadata; reject oversized
+    # attachments before transferring bytes to the container.
+    for media_attr in ("document", "video", "animation", "video_note", "audio", "voice", "photo"):
+        media_obj = getattr(media_message, media_attr, None)
+        advertised_size = getattr(media_obj, "file_size", None) if media_obj else None
+        if advertised_size and advertised_size > MAX_MEDIA_BYTES:
+            raise ValueError(
+                f"Media is {advertised_size / (1024 * 1024):.1f} MB. "
+                f"The current .ai inline upload limit is {MAX_MEDIA_BYTES / (1024 * 1024):.0f} MB; "
+                "it was rejected before download to protect storage."
+            )
     path = await client.download_media(media_message, file_name=destination)
     if not path or not os.path.isfile(path):
         raise RuntimeError("Telegram did not provide a downloadable media file.")

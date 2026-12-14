@@ -10,6 +10,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.resource_monitor import storage_headroom_bytes
 from utils.jobs import jobs_job
 from config import Config
 from utils.cancel_state import (
@@ -20,6 +21,16 @@ from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 from utils.status import get_status
 
 P = Config.CMD_PREFIX
+
+
+def _delete_later(message, delay=7):
+    async def _cleanup():
+        await asyncio.sleep(delay)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+    asyncio.create_task(_cleanup())
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
@@ -70,20 +81,17 @@ async def cmd_compress(client, msg: Message):
 
     if not source:
         note = await client.send_message(dest, f"Reply to a video with `{P}compress`.")
-        await asyncio.sleep(7)
-        await note.delete()
+        _delete_later(note, 7)
         return
 
     media = get_media_info(source)
     if not media or media.get("type") not in ("video", "video_note", "animation", "document"):
         note = await client.send_message(dest, "Please reply to a video file.")
-        await asyncio.sleep(7)
-        await note.delete()
+        _delete_later(note, 7)
         return
     if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
         note = await client.send_message(dest, "The replied file is not a recognized video.")
-        await asyncio.sleep(7)
-        await note.delete()
+        _delete_later(note, 7)
         return
 
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
@@ -95,7 +103,7 @@ async def cmd_compress(client, msg: Message):
     if size and size > Config.MAX_DL_BYTES:
         await client.send_message(dest, f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
         return
-    free_disk = psutil.disk_usage(str(TEMP)).free
+    free_disk = storage_headroom_bytes()
     required = max(100 * 1024 * 1024, int(size * 1.5))
     if size and free_disk < required:
         await client.send_message(
@@ -214,7 +222,6 @@ async def cmd_compress(client, msg: Message):
             process.terminate()
             await process.wait()
         await safe_edit(status, "🛑 Compression cancelled.")
-        await asyncio.sleep(1)
     except Exception as e:
         try:
             await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")

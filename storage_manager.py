@@ -17,10 +17,8 @@ APP_DIR = Path.cwd()
 TEMP_DIR = APP_DIR / "temp"
 # Botkeep Free storage allocation. Override if the panel shows a different
 # allocation: BOTKEEP_STORAGE_LIMIT_BYTES=<bytes>.
-STORAGE_LIMIT_BYTES = int(
-    os.getenv("BOTKEEP_STORAGE_LIMIT_BYTES", str(1024 ** 3))
-)
-RESERVE_BYTES = 150 * 1024 * 1024
+STORAGE_LIMIT_BYTES = Config.BOTKEEP_STORAGE_LIMIT_BYTES
+RESERVE_BYTES = Config.BOTKEEP_STORAGE_RESERVE_BYTES
 
 
 def _directory_usage(directory: Path):
