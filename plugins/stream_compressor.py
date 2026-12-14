@@ -178,7 +178,6 @@ async def cmd_streamcompress(client, msg: Message):
         producer_result = await asyncio.gather(producer, return_exceptions=True)
         if producer_result and isinstance(producer_result[0], BaseException):
             producer_error = producer_result[0]
-        return_code = await process.wait()
 
         if return_code != 0 or producer_error:
             if is_cancelled(user_id):
