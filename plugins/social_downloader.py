@@ -208,7 +208,7 @@ def _download_sync(url: str, work_dir: Path, mode: str, state: dict):
         })
     else:
         options.update({
-            "format": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/best[height<=720]/best",
+            "format": "bv*[height<=1280][width<=1280][ext=mp4]+ba[ext=m4a]/b[height<=1280][width<=1280][ext=mp4]/best[height<=1280][width<=1280]/best",
             "merge_output_format": "mp4",
         })
 
