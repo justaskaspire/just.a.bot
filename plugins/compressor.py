@@ -17,6 +17,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
+from utils.status import get_status
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -110,7 +111,12 @@ async def cmd_compress(client, msg: Message):
     input_suffix = Path(media.get("name") or "").suffix or ".bin"
     input_path = work_dir / f"original{input_suffix}"
     output_path = work_dir / "compressed.mp4"
-    status = await client.send_message(dest, "⬇️ Downloading video...")
+    status_ui = get_status(msg)
+    if status_ui:
+        status = status_ui.message
+        await status_ui.update("📥 Downloading", "Downloading the source video from Telegram.")
+    else:
+        status = await client.send_message(dest, "⬇️ Downloading video...")
     start_phase(user_id, "downloading")
     process = None
 
@@ -201,20 +207,20 @@ async def cmd_compress(client, msg: Message):
             raise OperationCancelled()
         if sent is None:
             raise RuntimeError("Telegram did not complete the upload.")
-        await status.delete()
+        await safe_edit(status, "✅ Compression uploaded successfully.")
 
     except OperationCancelled:
         if process and process.returncode is None:
             process.terminate()
             await process.wait()
         await safe_edit(status, "🛑 Compression cancelled.")
-        await asyncio.sleep(3)
-        await status.delete()
+        await asyncio.sleep(1)
     except Exception as e:
         try:
             await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")
         except Exception:
             pass
+        raise
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
