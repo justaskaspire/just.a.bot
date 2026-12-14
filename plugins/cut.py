@@ -69,7 +69,7 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
         "-of", "default=noprint_wrappers=1:nokey=1",
         str(path),
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
     )
     try:
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=45)
@@ -227,7 +227,7 @@ async def cmd_cut(client, msg: Message):
             "-progress", "pipe:1", "-nostats",
             str(output_path),
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
         )
 
         last_edit = 0.0
