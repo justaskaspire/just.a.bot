@@ -1,10 +1,9 @@
 """
-Core commands: ping, IDs, user info, system monitoring and temp cleanup.
+Core commands: ping, IDs and system monitoring.
 """
 import asyncio
 import os
 import platform
-import shutil
 import time
 
 import psutil
@@ -15,8 +14,6 @@ from bot import app
 from config import Config
 from utils.progress import fmt_bytes
 from storage_manager import get_storage_usage, STORAGE_LIMIT_BYTES
-from utils.cancel_state import get_phase
-from plugins.message_info import inspect_message
 
 START_TIME = time.time()
 P = Config.CMD_PREFIX
@@ -246,38 +243,6 @@ async def cmd_id(_, msg: Message):
     await msg.edit("\n".join(lines))
 
 
-@app.on_message(filters.me & filters.command("info", prefixes=P))
-async def cmd_info(client, msg: Message):
-    if msg.reply_to_message:
-        await inspect_message(client, msg)
-        return
-    args = msg.text.split(None, 1)
-    if msg.reply_to_message and msg.reply_to_message.from_user:
-        target = msg.reply_to_message.from_user
-    elif len(args) > 1:
-        try:
-            target = await client.get_users(args[1].strip())
-        except Exception as exc:
-            await msg.edit(f"❌ **Error:** {exc}")
-            return
-    else:
-        target = await client.get_me()
-
-    u = target
-    mention = f"@{u.username}" if u.username else "no username"
-    name = f"{u.first_name or ''} {u.last_name or ''}".strip() or "no name"
-    dc = getattr(u, "dc_id", "?")
-    premium = "Yes" if getattr(u, "is_premium", False) else "No"
-    bot_flag = "Yes" if u.is_bot else "No"
-    deleted = "Yes" if u.is_deleted else "No"
-    scam = "Yes" if getattr(u, "is_scam", False) else "No"
-    fake = "Yes" if getattr(u, "is_fake", False) else "No"
-    await msg.edit(
-        f"**USER INFORMATION**\n\nName: {name}\nUsername: {mention}\n"
-        f"ID: {u.id}\nDC: {dc}\nPremium: {premium}\nBot: {bot_flag}\n"
-        f"Deleted: {deleted}\nScam: {scam}\nFake: {fake}"
-    )
-
 def _is_message_not_modified(exc):
     """Telegram raises this when an edit would leave the message unchanged."""
     return (
@@ -301,51 +266,3 @@ async def cmd_status(_, msg: Message):
         if _is_message_not_modified(exc):
             return
         raise
-
-
-@app.on_message(filters.me & filters.command("clear_storage", prefixes=P))
-async def cmd_clear_storage(client, msg: Message):
-    """Delete all contents of temp/ only when no tracked operation is active."""
-    active_phase = get_phase(client.me.id)
-    if active_phase:
-        await msg.edit(
-            f"⚠️ Cleanup paused: an operation is currently {active_phase}. Try again when it finishes."
-        )
-        return
-
-    deleted_files = deleted_dirs = freed_bytes = errors = 0
-    await msg.edit("🧹 Clearing all temporary files...")
-    try:
-        os.makedirs("temp", exist_ok=True)
-        for name in os.listdir("temp"):
-            path = os.path.join("temp", name)
-            try:
-                if os.path.islink(path) or os.path.isfile(path):
-                    try:
-                        freed_bytes += os.path.getsize(path)
-                    except OSError:
-                        pass
-                    os.unlink(path)
-                    deleted_files += 1
-                elif os.path.isdir(path):
-                    for root, dirs, files in os.walk(path, followlinks=False):
-                        for filename in files:
-                            file_path = os.path.join(root, filename)
-                            try:
-                                if not os.path.islink(file_path):
-                                    freed_bytes += os.path.getsize(file_path)
-                            except OSError:
-                                pass
-                    shutil.rmtree(path)
-                    deleted_dirs += 1
-            except OSError:
-                errors += 1
-        await msg.edit(
-            "🧹 **Temporary storage cleared**\n\n"
-            f"Files removed: {deleted_files}\nFolders removed: {deleted_dirs}\n"
-            f"Space freed: {fmt_bytes(freed_bytes)}\n"
-            "Scope: every item inside temp/ (regardless of age).\n"
-            f"Errors: {errors}"
-        )
-    except OSError as exc:
-        await msg.edit(f"❌ Could not clear temporary storage: {str(exc)[:250]}")
