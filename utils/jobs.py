@@ -3,11 +3,14 @@ import asyncio
 import itertools
 from collections import deque
 from functools import wraps
+
 from pyrogram import filters
 from pyrogram.types import Message
+
 from bot import app
 from config import Config
-from utils.cancel_state import request_cancel, clear, is_cancelled, OperationCancelled
+from utils.cancel_state import request_cancel, clear, is_cancelled
+from utils.status import start_status, clear_status
 
 P = Config.CMD_PREFIX
 _MAX_WAITING_JOBS = 10
@@ -33,19 +36,22 @@ async def _worker():
         job["status"] = "running"
         _history.appendleft(job)
         try:
+            await job["status_ui"].update("🔄 Starting", "Worker assigned; preparing operation.")
             await job["handler"](job["client"], job["message"])
-            if is_cancelled(job["client"].me.id):
+            if is_cancelled(job["client"].me.id) or job.get("cancel_requested"):
                 job["status"] = "cancelled"
-            if job.get("cancel_requested"):
-                job["status"] = "cancelled"
-            elif job["status"] == "running":
+                await job["status_ui"].update("🛑 Cancelled", "The operation was stopped.")
+            else:
                 job["status"] = "finished"
+                await job["status_ui"].finish()
         except Exception as exc:
             job["status"] = "failed"
             job["error"] = str(exc)[:160]
+            await job["status_ui"].fail(exc)
             print(f"[JOBS] job {job['id']} failed: {exc}", flush=True)
         finally:
             clear(job["client"].me.id)
+            clear_status(job["message"])
             _active = None
 
 
@@ -65,12 +71,12 @@ def jobs_job(label):
                 return
             job = {"id": next(_ids), "label": label, "handler": handler,
                    "client": client, "message": msg, "status": "waiting"}
+            job["status_ui"] = await start_status(client, msg, label)
             _waiting_jobs.append(job)
             position = len(_waiting_jobs) + (1 if _active else 0)
-            await msg.reply_text(
-                f"🕒 Added to jobs list\nJob: #{job['id']} — {label}\n"
-                f"Position: {position}\nOnly one heavy job runs at a time. "
-                f"Use {P}jobs to check."
+            await job["status_ui"].update(
+                "⏳ Queued",
+                f"Job: #{job['id']} · Position: {position}\nOnly one heavy job runs at a time.",
             )
             await _ensure_worker()
         return wrapped
@@ -103,7 +109,10 @@ def _format_jobs():
     if _paused:
         rows.append("⏸ Jobs paused")
     rows.append("Waiting:")
-    rows.extend(f"⏸ #{j['id']} — {j['label']}" if _paused else f"🕒 #{j['id']} — {j['label']}" for j in _waiting_jobs) if _waiting_jobs else rows.append("none")
+    if _waiting_jobs:
+        rows.extend(f"⏸ #{j['id']} — {j['label']}" if _paused else f"🕒 #{j['id']} — {j['label']}" for j in _waiting_jobs)
+    else:
+        rows.append("none")
     recent = [j for j in _history if j is not _active]
     if recent:
         rows.append("Recent:")
@@ -140,6 +149,8 @@ async def clear_jobs(_, msg: Message):
     while _waiting_jobs:
         job = _waiting_jobs.popleft()
         job["status"] = "cancelled"
+        job["status_ui"].update("🛑 Removed from queue")
+        clear_status(job["message"])
         _history.appendleft(job)
     await msg.edit(f"🧹 Removed {count} waiting job(s). The running job was not interrupted.")
 
@@ -155,6 +166,8 @@ async def cancel_waiting_job(_, msg: Message):
         if job["id"] == job_id:
             _waiting_jobs.remove(job)
             job["status"] = "cancelled"
+            await job["status_ui"].update("🛑 Cancelled", "Removed from waiting queue.")
+            clear_status(job["message"])
             _history.appendleft(job)
             await msg.edit(f"🛑 Cancelled waiting job #{job_id}.")
             return
