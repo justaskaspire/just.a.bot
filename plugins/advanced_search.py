@@ -258,6 +258,90 @@ def _indexed_render(row):
     return "\n".join(lines)
 
 
+def _index_stats():
+    db = _connect()
+    try:
+        return (db.execute("SELECT COUNT(*) FROM indexed_chats").fetchone()[0],
+                db.execute("SELECT COUNT(*) FROM indexed_messages").fetchone()[0],
+                DB_PATH.stat().st_size if DB_PATH.exists() else 0)
+    finally:
+        db.close()
+
+
+def _index_list():
+    db = _connect()
+    try:
+        return [dict(row) for row in db.execute(
+            "SELECT chat_id, chat_title, indexed_count FROM indexed_chats ORDER BY chat_title"
+        ).fetchall()]
+    finally:
+        db.close()
+
+
+def _clear_index():
+    db = _connect()
+    try:
+        db.execute("DELETE FROM indexed_messages")
+        db.execute("DELETE FROM indexed_chats")
+        db.commit()
+        db.execute("VACUUM")
+    finally:
+        db.close()
+
+
+def _remove_chat_index(chat_id):
+    db = _connect()
+    try:
+        db.execute("DELETE FROM indexed_messages WHERE chat_id=?", (chat_id,))
+        db.execute("DELETE FROM indexed_chats WHERE chat_id=?", (chat_id,))
+        db.commit()
+    finally:
+        db.close()
+
+
+def _store_batch(messages):
+    db = _connect()
+    count = 0
+    try:
+        for item in messages:
+            count += int(_store_message(db, item))
+        db.commit()
+        return count
+    finally:
+        db.close()
+
+
+def _finish_index(chat):
+    db = _connect()
+    try:
+        count = db.execute("SELECT COUNT(*) FROM indexed_messages WHERE chat_id=?", (chat.id,)).fetchone()[0]
+        db.execute(
+            """INSERT INTO indexed_chats(chat_id, chat_title, indexed_count, updated_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(chat_id) DO UPDATE SET
+                 chat_title=excluded.chat_title, indexed_count=excluded.indexed_count,
+                 updated_at=excluded.updated_at""",
+            (chat.id, chat.title or chat.first_name or str(chat.id), count,
+             datetime.now(timezone.utc).isoformat())
+        )
+        db.commit()
+        return count
+    finally:
+        db.close()
+
+
+def _duplicate_rows(chat_id):
+    db = _connect()
+    try:
+        return [dict(row) for row in db.execute(
+            """SELECT body, COUNT(*) AS copies, GROUP_CONCAT(message_id) AS ids
+               FROM indexed_messages WHERE chat_id=? AND body!=''
+               GROUP BY body HAVING COUNT(*) > 1
+               ORDER BY copies DESC LIMIT 10""", (chat_id,)
+        ).fetchall()]
+    finally:
+        db.close()
+
 @app.on_message(filters.me & filters.command(["search", "find"], prefixes=P))
 @command_status("Telegram search", "🔎 Searching Telegram dialogs")
 async def cmd_search(client, msg: Message):
@@ -417,24 +501,14 @@ async def cmd_index(client, msg: Message):
     parts = (msg.text or "").split()
     action = parts[1].lower() if len(parts) > 1 else "help"
     if action == "status":
-        db = _connect()
-        try:
-            chats = db.execute("SELECT COUNT(*) FROM indexed_chats").fetchone()[0]
-            messages = db.execute("SELECT COUNT(*) FROM indexed_messages").fetchone()[0]
-            size = DB_PATH.stat().st_size if DB_PATH.exists() else 0
-        finally:
-            db.close()
+        chats, messages, size = await asyncio.to_thread(_index_stats)
         await msg.edit(
             f"<b>LOCAL SEARCH INDEX</b>\nChats: {chats}\nMessages: {messages}\n"
             f"Database: {size / 1024:.1f} KB\nIndexing is on-demand only."
         )
         return
     if action == "list":
-        db = _connect()
-        try:
-            rows = db.execute("SELECT chat_id, chat_title, indexed_count FROM indexed_chats ORDER BY chat_title").fetchall()
-        finally:
-            db.close()
+        rows = await asyncio.to_thread(_index_list)
         if not rows:
             await msg.edit("No chats are indexed.")
             return
@@ -444,14 +518,7 @@ async def cmd_index(client, msg: Message):
         ))
         return
     if action == "clear":
-        db = _connect()
-        try:
-            db.execute("DELETE FROM indexed_messages")
-            db.execute("DELETE FROM indexed_chats")
-            db.commit()
-            db.execute("VACUUM")
-        finally:
-            db.close()
+        await asyncio.to_thread(_clear_index)
         await msg.edit("🧹 Local search index cleared. Telegram messages were not changed.")
         return
     if action in {"remove", "delete"}:
@@ -461,13 +528,7 @@ async def cmd_index(client, msg: Message):
         try:
             target = "me" if parts[2].lower() in {"saved", "saved_messages", "me", "self"} else parts[2]
             chat = await client.get_chat(target)
-            db = _connect()
-            try:
-                db.execute("DELETE FROM indexed_messages WHERE chat_id=?", (chat.id,))
-                db.execute("DELETE FROM indexed_chats WHERE chat_id=?", (chat.id,))
-                db.commit()
-            finally:
-                db.close()
+            await asyncio.to_thread(_remove_chat_index, chat.id)
             await msg.edit(f"Removed local index for <b>{escape(chat.title or chat.first_name or str(chat.id))}</b>.")
         except Exception as exc:
             await msg.edit(f"❌ Could not remove chat index: {escape(str(exc)[:180])}")
@@ -489,28 +550,16 @@ async def cmd_index(client, msg: Message):
             status_ui = await start_status(client, msg, "Local search indexing")
             await status_ui.update("📚 Indexing Telegram history", f"Reading up to {limit} recent messages from {escape(chat.title or str(chat.id))}.")
             await msg.edit(f"📚 Indexing up to {limit} recent messages from <b>{escape(chat.title or str(chat.id))}</b>…")
-            db = _connect()
             count = 0
-            try:
-                async for item in client.get_chat_history(chat.id, limit=limit):
-                    if _store_message(db, item):
-                        count += 1
-                    if count and count % 200 == 0:
-                        db.commit()
-                db.execute(
-                    """INSERT INTO indexed_chats(chat_id, chat_title, indexed_count, updated_at)
-                       VALUES (?, ?, ?, ?)
-                       ON CONFLICT(chat_id) DO UPDATE SET
-                         chat_title=excluded.chat_title,
-                         indexed_count=(SELECT COUNT(*) FROM indexed_messages WHERE chat_id=excluded.chat_id),
-                         updated_at=excluded.updated_at""",
-                    (chat.id, chat.title or chat.first_name or str(chat.id), count,
-                     datetime.now(timezone.utc).isoformat())
-                )
-                db.commit()
-                total = db.execute("SELECT COUNT(*) FROM indexed_messages WHERE chat_id=?", (chat.id,)).fetchone()[0]
-            finally:
-                db.close()
+            pending = []
+            async for item in client.get_chat_history(chat.id, limit=limit):
+                pending.append(item)
+                if len(pending) >= 100:
+                    count += await asyncio.to_thread(_store_batch, pending)
+                    pending = []
+            if pending:
+                count += await asyncio.to_thread(_store_batch, pending)
+            total = await asyncio.to_thread(_finish_index, chat)
             await status_ui.finish(f"Processed {count} messages; {total} are stored in the local index.")
             clear_status(msg)
             await msg.edit(
@@ -549,24 +598,15 @@ async def cmd_duplicates(client, msg: Message):
         return
     try:
         chat = await client.get_chat(parts[1])
-        db = _connect()
-        try:
-            rows = db.execute(
-                """SELECT body, COUNT(*) AS copies, GROUP_CONCAT(message_id) AS ids
-                   FROM indexed_messages WHERE chat_id=? AND body!=''
-                   GROUP BY body HAVING COUNT(*) > 1
-                   ORDER BY copies DESC LIMIT 15""",
-                (chat.id,)
-            ).fetchall()
-        finally:
-            db.close()
+        rows = await asyncio.to_thread(_duplicate_rows, chat.id)
         if not rows:
             await msg.edit("No duplicate text messages found in that chat's local index.")
             return
         output = ["<b>DUPLICATE MESSAGES (LOCAL INDEX)</b>"]
         for row in rows:
             sample = (row["body"] or "").replace("\n", " ")
-            output.append(f"• {escape(sample[:100])}\nCopies: {row['copies']} · IDs: <code>{escape(row['ids'] or '')}</code>")
+            ids = (row["ids"] or "")[:160]
+            output.append(f"• {escape(sample[:100])}\nCopies: {row['copies']} · IDs: <code>{escape(ids)}</code>")
         await msg.edit("\n\n".join(output))
     except Exception as exc:
         await msg.edit(f"❌ Duplicate search failed: {escape(str(exc)[:180])}")
