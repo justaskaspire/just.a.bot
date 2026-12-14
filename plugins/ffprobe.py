@@ -11,6 +11,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.status import command_status
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -78,6 +79,7 @@ async def cmd_size(client, msg: Message):
 
 
 @app.on_message(filters.me & filters.command("ffprobe", prefixes=P))
+@command_status("Video inspection", "🔬 Downloading video for FFprobe inspection")
 async def cmd_ffprobe(client, msg: Message):
     target = msg.reply_to_message
     if not target:
