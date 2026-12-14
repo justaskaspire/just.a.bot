@@ -25,6 +25,7 @@ from utils.cancel_state import OperationCancelled, is_cancelled, start_phase
 
 from bot import app
 from utils.jobs import jobs_job
+from utils.status import update_status
 from config import Config
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 
@@ -300,10 +301,12 @@ async def cmd_social_download(client, msg: Message):
     started = time.monotonic()
     status = await msg.edit("🔎 Checking link and preparing download…")
     user_id = client.me.id
+    await update_status(msg, "🔎 Checking social-media link", f"Preparing {mode} download from {host}.")
     start_phase(user_id, "downloading")
 
     try:
         async with DOWNLOAD_LOCK:
+            await update_status(msg, "📥 Downloading from social platform", "Retrieving the requested media.")
             free = psutil.disk_usage(str(TEMP)).free
             if free < MIN_FREE_BYTES:
                 raise RuntimeError(f"Only {fmt_bytes(free)} disk space is free; need a {fmt_bytes(MIN_FREE_BYTES)} reserve.")
