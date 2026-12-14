@@ -446,7 +446,7 @@ async def _download_and_send(client, source_msg: Message,
             raise OperationCancelled("Download cancelled")
         if not downloaded:
             await status_msg.edit("**download_media returned None**")
-            return False
+            raise RuntimeError("Telegram did not return a downloaded media file.")
             
 
         dl_path   = Path(downloaded)
@@ -698,9 +698,8 @@ async def cmd_batch(client, msg: Message):
             note = await client.send_message(dest, f"⚠️ `msg {mid}`: `{e}`")
             _delete_later(note, 4)
 
-        # Throttle between messages
-        if i < total:
-            await asyncio.sleep(1.5)
+        # Process the next message immediately; Telegram's own flood-wait
+        # responses remain the authoritative rate limiter.
 
       if is_cancelled(user_id):
           raise OperationCancelled("Batch cancelled")
