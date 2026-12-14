@@ -1,29 +1,9 @@
+"""Help command registration. Feature plugins are loaded explicitly by plugins.loader."""
 from pyrogram import filters
-import os
 from pyrogram.types import Message
+
 from config import Config
 from bot import app
-from plugins.chat import *
-from plugins.copy_ch import *
-from plugins.core import *
-from plugins.downloader import *
-from plugins.Forward import *
-from plugins.tools import *
-from plugins.compressor import *
-from plugins.stream_compressor import *
-from plugins.audio_extractor import *
-from plugins.splitter import *
-from plugins.screenshot import *
-from plugins.cut import *
-from plugins.translate import *
-from plugins.message_info import *
-from plugins.ffprobe import *
-from plugins.social_downloader import *
-from plugins.ai import *
-from plugins.ai_manager_controls import *
-from plugins.advanced_search import *
-from utils.jobs import *
-from storage_manager import *
 
 P = Config.CMD_PREFIX
 VERSION = "v0.5.0-beta.1"
@@ -41,7 +21,9 @@ HELP_TEXT = """
 🟣 <code>{p}size</code> — Display the file size in MB.
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
-🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress (unchanged).\n🟠 <code>{p}streamcompress</code> — Stream Telegram video into FFmpeg to avoid saving the original input file locally.\n🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
+🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress (unchanged).
+🟠 <code>{p}streamcompress</code> — Stream Telegram video into FFmpeg to avoid saving the original input file locally.
+🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
 🟠 <code>{p}pausejobs</code> — Finish the current job, then pause jobs.
 🟠 <code>{p}startjobs</code> — Start or resume paused waiting jobs.
 🟠 <code>{p}clearjobs</code> — Remove all waiting jobs (does not stop the running job).

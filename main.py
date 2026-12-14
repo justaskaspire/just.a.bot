@@ -1,20 +1,13 @@
+"""Application entry point."""
 from bot import app
-from plugins.hello import *
+from plugins.loader import load_plugins
 
-""" 
-# Esta función reemplaza a la original de Pyrogram para que entienda los IDs nuevos.
-def get_peer_type_new(peer_id: int) -> str:
-    peer_id_str = str(peer_id)
-    if not peer_id_str.startswith("-"):
-        return "user"
-    # Esta es la línea clave: ahora reconoce los IDs que empiezan con -1002 o -1001
-    elif peer_id_str.startswith(("-1001", "-1002")):
-        return "channel"
-    elif peer_id_str.startswith("-100"):
-        return "channel" # Para canales con el formato antiguo
-    else:
-        return "chat"
-"""
+# Import feature modules explicitly so their Telegram handlers register once.
+load_plugins()
+
+# The help command is kept separate from feature-plugin loading.
+import plugins.hello  # noqa: F401,E402
+
 
 if __name__ == "__main__":
     from config import Config
@@ -24,6 +17,6 @@ if __name__ == "__main__":
             "Missing Telegram credentials. Set API_ID, API_HASH and SESSION_STRING in .env."
         )
 
-    print("Userbot online :D")
+    print("Userbot online :D", flush=True)
     app.run()
-    print("Userbot stopped by user :[")
+    print("Userbot stopped by user :[", flush=True)
