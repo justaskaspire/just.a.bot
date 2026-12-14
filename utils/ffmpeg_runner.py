@@ -93,7 +93,17 @@ async def run_ffmpeg_process(
                     pass
 
         await check_alive()
-        return await process.wait(), stderr
+        if timeout_seconds:
+            remaining = max(0.01, timeout_seconds - (time.monotonic() - started))
+            try:
+                return_code = await asyncio.wait_for(process.wait(), timeout=remaining)
+            except asyncio.TimeoutError:
+                raise TimeoutError(
+                    f"FFmpeg exceeded its {int(timeout_seconds)} second time limit."
+                )
+        else:
+            return_code = await process.wait()
+        return return_code, stderr
     except BaseException:
         await stop_process(process)
         raise
