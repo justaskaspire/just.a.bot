@@ -13,9 +13,9 @@ HELP_TEXT = """
 
 🔵 <code>{p}dl</code> — Download videos, photos and other supported media from YouTube, Instagram and TikTok.
 🔵 <code>{p}get</code> — Download media from a Telegram message or a linked Telegram message.
-🔵 <code>{p}batch</code> — Download a range of Telegram messages.
-🔵 <code>{p}ren</code> — Forward messages from a linked Telegram message ID.
-🔵 <code>{p}renfull</code> — Forward messages with original source attribution.
+🔵 <code>{p}batch</code> — Download a range of Telegram messages (up to 500).
+🔵 <code>{p}ren</code> — Copy up to 200 messages from a linked Telegram message ID.
+🔵 <code>{p}renfull</code> — Forward up to 200 messages with original source attribution.
 
 🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress (unchanged).
 🟠 <code>{p}streamcompress</code> — Stream Telegram video into FFmpeg to avoid saving the original input file locally.
@@ -30,10 +30,10 @@ HELP_TEXT = """
 🟠 <code>{p}extractaudio</code> — Extract audio from videos in MP3, M4A, WAV, AAC or FLAC.
 
 🟢 <code>{p}storage</code> — Inspect disk usage and temporary storage.
-🟢 <code>{p}storage reserve</code> — Show the configured storage safety reserve.
+🟢 <code>{p}storage reserve</code> — Explain the configured monitoring reserve (status reporting only).
 
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
-🟣 <code>{p}translate</code> — Translate replied messages into your chosen language.
+🟣 <code>{p}translate</code> — Translate replied text/captions into English, or Russian with `ru`.
 
 🔎 <b>ADVANCED SEARCH</b>
 ⚪ <code>{p}search</code> / <code>{p}find</code> — Search recent dialogs or one selected chat; supports in:, from:, after:, before:, type:.
