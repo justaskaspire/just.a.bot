@@ -9,6 +9,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 
 from bot import app
+from utils.ffmpeg_runner import stop_process
 from utils.resource_monitor import storage_headroom_bytes
 from config import Config
 from utils.jobs import jobs_job
@@ -158,8 +159,7 @@ async def cmd_streamcompress(client, msg: Message):
                 line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
             except asyncio.TimeoutError:
                 if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
+                    await stop_process(process)
                     raise OperationCancelled()
                 continue
             if not line:
@@ -224,8 +224,7 @@ async def cmd_streamcompress(client, msg: Message):
             fallback_stderr = b""
             while True:
                 if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
+                    await stop_process(process)
                     raise OperationCancelled()
                 try:
                     line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
@@ -267,16 +266,15 @@ async def cmd_streamcompress(client, msg: Message):
             producer.cancel()
             await asyncio.gather(producer, return_exceptions=True)
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         await safe_edit(status, "🛑 Streaming compression cancelled.")
     except Exception as exc:
+        await stop_process(process)
         if producer and not producer.done():
             producer.cancel()
             await asyncio.gather(producer, return_exceptions=True)
         if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+            await stop_process(process)
         await safe_edit(status, f"❌ Streaming compression failed: `{str(exc)[:300]}`")
         raise
     finally:
