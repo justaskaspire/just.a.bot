@@ -17,8 +17,6 @@ HELP_TEXT = """
 🔵 <code>{p}ren</code> — Forward messages from a linked Telegram message ID.
 🔵 <code>{p}renfull</code> — Forward messages with original source attribution.
 
-🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
-
 🟠 <code>{p}compress</code> — Standard video compression with download + encoding progress (unchanged).
 🟠 <code>{p}streamcompress</code> — Stream Telegram video into FFmpeg to avoid saving the original input file locally.
 🟠 <code>{p}jobs</code> — View the running job, waiting jobs and recent results.
