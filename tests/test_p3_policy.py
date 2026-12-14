@@ -1,4 +1,7 @@
 import unittest
+from types import SimpleNamespace
+
+from utils.auto_copy import copy_media_if_allowed
 
 from utils.p3_policy import (
     gemini_api_headers,
@@ -20,6 +23,27 @@ class P3PolicyTests(unittest.TestCase):
 
     def test_auto_copy_rejects_unconfigured_chat(self):
         self.assertFalse(should_auto_copy(-1003, -1002, (-1001,), -1003))
+
+    def test_fake_client_receives_only_allowed_copy(self):
+        class FakeClient:
+            def __init__(self):
+                self.calls = []
+
+            async def copy_message(self, destination, source, message_id):
+                self.calls.append((destination, source, message_id))
+                return object()
+
+        async def scenario():
+            client = FakeClient()
+            message = SimpleNamespace(chat=SimpleNamespace(id=-1001), id=77)
+            allowed = await copy_media_if_allowed(client, message, -1002, (-1001,))
+            blocked = await copy_media_if_allowed(client, message, -1001, (-1001,))
+            self.assertTrue(allowed)
+            self.assertFalse(blocked)
+            self.assertEqual(client.calls, [(-1002, -1001, 77)])
+
+        import asyncio
+        asyncio.run(scenario())
 
     def test_drm_policy_only_rejects_explicit_drm_metadata(self):
         self.assertTrue(is_drm_protected({"has_drm": True}))
