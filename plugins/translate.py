@@ -13,6 +13,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.status import command_status
 
 P = Config.CMD_PREFIX
 API_URL = "https://api.mymemory.translated.net/get"
@@ -138,6 +139,7 @@ async def _translate_text(text: str, target: str) -> tuple[str, str]:
 
 
 @app.on_message(filters.me & filters.command("translate", prefixes=P))
+@command_status("Translation", "🌐 Translating the replied message")
 async def cmd_translate(_, msg: Message):
     args = (msg.text or "").split()
     target = "en"
