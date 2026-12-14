@@ -44,7 +44,7 @@ def _status(progress, elapsed, output_size, downloaded, total):
         f"📦 Output: {fmt_bytes(output_size)}\n"
         f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
         f"⏳ ETA: ~{fmt_eta(eta)}\n\n"
-        "🎬 640×360 · 23 FPS · H.264 CRF 26\n"
+        "🎬 Max 640×640 · aspect ratio preserved · no upscaling · 23 FPS · H.264 CRF 26\n"
         "🔊 AAC 60 kbps\n"
         f"Send `{P}cancel` to stop."
     )
@@ -128,6 +128,7 @@ async def cmd_streamcompress(client, msg: Message):
         async def feed_telegram_stream():
             nonlocal downloaded
             pipe_open = True
+            last_storage_check = 0
             try:
                 # Cache the incoming stream once. If FFmpeg needs a seekable MP4,
                 # retry from this cache instead of downloading the media again.
@@ -137,6 +138,10 @@ async def cmd_streamcompress(client, msg: Message):
                             raise OperationCancelled()
                         cached.write(chunk)
                         downloaded += len(chunk)
+                        if downloaded - last_storage_check >= 8 * 1024 * 1024:
+                            last_storage_check = downloaded
+                            if storage_headroom_bytes() < RESERVE_BYTES + 50 * 1024 * 1024:
+                                raise RuntimeError("Storage safety reserve reached while caching the incoming stream.")
                         if pipe_open:
                             try:
                                 process.stdin.write(chunk)
