@@ -3,8 +3,9 @@ FROM python:3.13-slim
 WORKDIR /app
 
 # FFmpeg/FFprobe are required for video compression and splitting.
+# Node.js and compiler/development packages are not needed by this runtime.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg nodejs build-essential libssl-dev \
+    ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
