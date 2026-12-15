@@ -5,6 +5,7 @@ import asyncio
 import os
 import platform
 import time
+from pathlib import Path
 
 import psutil
 from pyrogram import filters
@@ -19,7 +20,7 @@ from utils.storage import directory_usage_with_subtree
 START_TIME = time.time()
 P = Config.CMD_PREFIX
 BOTKEEP_RAM_LIMIT_BYTES = Config.BOTKEEP_RAM_LIMIT_BYTES
-APP_DIR = __import__("pathlib").Path.cwd()
+APP_DIR = Path.cwd()
 TEMP_DIR = APP_DIR / "temp"
 
 
