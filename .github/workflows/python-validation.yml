@@ -2,7 +2,7 @@ name: Python validation
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "lightweight/**"]
   pull_request:
     branches: [main]
 
