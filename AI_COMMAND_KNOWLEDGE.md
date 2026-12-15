@@ -15,17 +15,6 @@ The user must run the normal command themselves. Never invent syntax or options.
 
 ## Download and forwarding
 
-### `.dl <url> [audio|photo]`
-Downloads accessible, non-DRM media from YouTube, Instagram, or TikTok. DRM-protected media is not supported.
-- Default mode is video.
-- Add `audio` to request MP3 audio.
-- Add `photo` for photo downloads; photo mode supports Instagram and TikTok.
-- Instagram post URLs using `/p/` automatically try photo extraction.
-- Instagram/TikTok photo sets are limited to 10 photos and 140 MB total by the current implementation.
-- This command is handled by the jobs manager.
-
-Examples: `.dl https://...`, `.dl https://... audio`, `.dl https://... photo`.
-
 ### `.get`
 Downloads media from a replied-to Telegram message, or from a Telegram message URL.
 - Reply to a message: `.get`
