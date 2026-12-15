@@ -4,7 +4,6 @@ import shutil
 import time
 from pathlib import Path
 
-import psutil
 from pyrogram import filters
 from pyrogram.types import Message
 
