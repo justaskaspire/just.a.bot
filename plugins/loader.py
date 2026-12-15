@@ -17,10 +17,8 @@ PLUGIN_MODULES = (
     "plugins.screenshot",
     "plugins.cut",
     "plugins.translate",
-    "plugins.social_downloader",
     "plugins.ai",
     "plugins.ai_manager_controls",
-    "plugins.advanced_search",
     "utils.jobs",
     "storage_manager",
 )
