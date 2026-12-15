@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import mimetypes
+import mmap
 import os
 import re
 import tempfile
@@ -373,7 +374,8 @@ async def cmd_ai(client, msg: Message):
                         return
 
                     with open(media_path, "rb") as media_file:
-                        encoded = base64.b64encode(media_file.read()).decode("ascii")
+                        with mmap.mmap(media_file.fileno(), 0, access=mmap.ACCESS_READ) as mapped_media:
+                            encoded = base64.b64encode(mapped_media).decode("ascii")
 
                     media_parts = [
                         {
