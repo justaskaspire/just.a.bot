@@ -13,11 +13,14 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.progress import fmt_bytes, safe_edit
-from storage_manager import get_storage_usage, STORAGE_LIMIT_BYTES
+from storage_manager import STORAGE_LIMIT_BYTES
+from utils.storage import directory_usage_with_subtree
 
 START_TIME = time.time()
 P = Config.CMD_PREFIX
 BOTKEEP_RAM_LIMIT_BYTES = Config.BOTKEEP_RAM_LIMIT_BYTES
+APP_DIR = __import__("pathlib").Path.cwd()
+TEMP_DIR = APP_DIR / "temp"
 
 
 def _duration(seconds):
@@ -34,23 +37,6 @@ def _duration(seconds):
         parts.append(f"{minutes}m")
     parts.append(f"{seconds}s")
     return " ".join(parts)
-
-
-def _temp_usage():
-    total = count = 0
-    if not os.path.isdir("temp"):
-        return total, count
-    for root, dirs, files in os.walk("temp", followlinks=False):
-        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
-        for name in files:
-            path = os.path.join(root, name)
-            try:
-                if not os.path.islink(path):
-                    total += os.path.getsize(path)
-                    count += 1
-            except OSError:
-                pass
-    return total, count
 
 
 def _read_first(paths):
@@ -179,9 +165,8 @@ async def _system_report(progress=None):
 
     await stage("💾 Scanning application storage...")
     try:
-        storage_result, temp_result = await asyncio.gather(
-            asyncio.to_thread(get_storage_usage),
-            asyncio.to_thread(_temp_usage),
+        storage_result, temp_result = await asyncio.to_thread(
+            directory_usage_with_subtree, APP_DIR, TEMP_DIR
         )
         storage_used, storage_files = storage_result
         temp_bytes, temp_files = temp_result
