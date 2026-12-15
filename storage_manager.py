@@ -10,7 +10,7 @@ from pyrogram import filters
 from bot import app
 from config import Config
 from utils.formatting import fmt_bytes
-from utils.storage import directory_usage
+from utils.storage import directory_usage, directory_usage_with_subtree
 
 P = Config.CMD_PREFIX
 APP_DIR = Path.cwd()
@@ -26,13 +26,10 @@ def get_storage_usage():
     return directory_usage(APP_DIR)
 
 
-def _temp_usage():
-    return directory_usage(TEMP_DIR) if TEMP_DIR.exists() else (0, 0)
-
-
 def _dashboard():
-    used, file_count = get_storage_usage()
-    temp_bytes, temp_files = _temp_usage()
+    (used, file_count), (temp_bytes, temp_files) = directory_usage_with_subtree(
+        APP_DIR, TEMP_DIR
+    )
     limit = max(1, STORAGE_LIMIT_BYTES)
     available = max(0, limit - used)
     free_above_reserve = max(0, available - RESERVE_BYTES)
