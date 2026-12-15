@@ -39,6 +39,9 @@ MAX_OUTPUT_TOKENS = int(os.getenv("AI_MAX_OUTPUT_TOKENS", "900"))
 MAX_INPUT_CHARS = int(os.getenv("AI_MAX_INPUT_CHARS", "12000"))
 PROVIDER_NAMES = ("groq", "gemini", "cloudflare", "sambanova", "openrouter")
 _HISTORY, _PREFERENCES, _STATS, _COOLDOWNS = {}, {}, {}, {}
+_HISTORY_LAST_USED = {}
+MAX_HISTORY_CHATS = 50
+HISTORY_TTL_SECONDS = 6 * 60 * 60
 _SEMAPHORE = asyncio.Semaphore(2)
 
 
@@ -73,8 +76,47 @@ def _stat(name):
     return _STATS.setdefault(name, {"requests": 0, "success": 0, "errors": 0, "last_error": ""})
 
 
+def _prune_history(now=None):
+    """Expire inactive conversations and cap retained chats to bound RAM use."""
+    now = time.monotonic() if now is None else now
+    expired = [
+        chat_id for chat_id, last_used in _HISTORY_LAST_USED.items()
+        if now - last_used >= HISTORY_TTL_SECONDS
+    ]
+    for chat_id in expired:
+        _HISTORY.pop(chat_id, None)
+        _HISTORY_LAST_USED.pop(chat_id, None)
+
+    while len(_HISTORY) > MAX_HISTORY_CHATS:
+        oldest = min(_HISTORY_LAST_USED, key=_HISTORY_LAST_USED.get, default=None)
+        if oldest is None:
+            _HISTORY.clear()
+            break
+        _HISTORY.pop(oldest, None)
+        _HISTORY_LAST_USED.pop(oldest, None)
+
+
+def _get_history(chat_id):
+    _prune_history()
+    key = str(chat_id)
+    history = _HISTORY.get(key)
+    if history is None:
+        return []
+    _HISTORY_LAST_USED[key] = time.monotonic()
+    return list(history)
+
+
+def _store_history(chat_id, messages):
+    key = str(chat_id)
+    _HISTORY[key] = messages
+    _HISTORY_LAST_USED[key] = time.monotonic()
+    _prune_history()
+
+
 def reset_history(chat_id):
-    _HISTORY.pop(str(chat_id), None)
+    key = str(chat_id)
+    _HISTORY.pop(key, None)
+    _HISTORY_LAST_USED.pop(key, None)
 
 
 def set_provider(chat_id, provider):
@@ -97,6 +139,7 @@ def has_preference(chat_id):
 
 
 def status_text(chat_id=None):
+    _prune_history()
     cfgs = _provider_configs()
     selected = _PREFERENCES.get(str(chat_id)) if chat_id is not None else None
     lines = ["🤖 <b>JUST.A.BOT AI MANAGER</b>",
@@ -110,8 +153,8 @@ def status_text(chat_id=None):
         lines.append(f"• <b>{name.title()}</b>: {state}{marker} | {stat['success']} ok / {stat['errors']} errors")
         if stat["last_error"]:
             lines.append(f"  Last error: {stat['last_error'][:100]}")
-    lines.extend(["", f"Conversation chats in RAM: {len(_HISTORY)}",
-                  f"History: last {MAX_HISTORY_MESSAGES} messages per chat",
+    lines.extend(["", f"Conversation chats in RAM: {len(_HISTORY)} / {MAX_HISTORY_CHATS}",
+                  f"History: last {MAX_HISTORY_MESSAGES} messages per chat · expires after {HISTORY_TTL_SECONDS // 3600}h inactive",
                   "Switch: <code>.ai use groq</code> · <code>.ai use gemini</code> · <code>.ai use auto</code>"])
     return "\n".join(lines)
 
@@ -189,7 +232,7 @@ async def generate(chat_id, prompt):
     if len(prompt) > MAX_INPUT_CHARS:
         raise ValueError(f"Message is too long (maximum {MAX_INPUT_CHARS} characters).")
     cfgs = _provider_configs()
-    history = list(_HISTORY.get(str(chat_id), []))
+    history = _get_history(chat_id)
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(history[-MAX_HISTORY_MESSAGES:])
     messages.append({"role": "user", "content": prompt})
@@ -212,10 +255,10 @@ async def generate(chat_id, prompt):
                     answer, usage = await _call_provider(session, name, cfg, messages)
                     stat["success"] += 1
                     stat["last_error"] = ""
-                    _HISTORY[str(chat_id)] = (history + [
+                    _store_history(chat_id, (history + [
                         {"role": "user", "content": prompt},
                         {"role": "assistant", "content": answer},
-                    ])[-MAX_HISTORY_MESSAGES:]
+                    ])[-MAX_HISTORY_MESSAGES:])
                     return {"text": answer, "provider": name, "model": cfg["model"],
                             "usage": usage, "attempted": attempted}
                 except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
