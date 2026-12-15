@@ -11,7 +11,6 @@ VERSION = "v0.5.0-beta.1"
 HELP_TEXT = """
 🤖 JUSTABOT · {version}
 
-🔵 <code>{p}dl</code> — Download videos, photos and other supported media from YouTube, Instagram and TikTok.
 🔵 <code>{p}get</code> — Download media from a Telegram message or a linked Telegram message.
 🔵 <code>{p}batch</code> — Download a range of Telegram messages (up to 500).
 🔵 <code>{p}ren</code> — Copy up to 200 messages from a linked Telegram message ID.
@@ -34,14 +33,6 @@ HELP_TEXT = """
 
 🟣 <code>{p}ai</code> — Multi-provider AI chat with automatic fallback, media analysis, web search, URL inspection, and built-in knowledge of JustaBot commands. AI explains commands but never executes them. Use <code>{p}ai reset</code> to clear chat memory and <code>{p}ai status</code> to inspect providers.
 🟣 <code>{p}translate</code> — Translate replied text/captions into English, or Russian with `ru`.
-
-🔎 <b>ADVANCED SEARCH</b>
-⚪ <code>{p}search</code> / <code>{p}find</code> — Search recent dialogs or one selected chat; supports in:, from:, after:, before:, type:.
-⚪ <code>{p}media video</code> — Search for media by type.
-⚪ <code>{p}links</code> / <code>{p}files</code> — Find links or documents.
-⚪ <code>{p}index @chat [limit]</code> — Explicitly index up to 5,000 recent messages from one chat.
-⚪ <code>{p}index status/list/remove/clear</code> — Manage locally indexed messages.
-⚪ <code>{p}duplicates @chat</code> — Find duplicate text in that chat's local index.
 
 ⚪ <code>{p}ping</code> — Check Telegram latency.
 ⚪ <code>{p}status</code> — Display a one-time bot and system status report.
