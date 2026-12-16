@@ -7,7 +7,7 @@ from datetime import timezone
 from html import escape
 from pathlib import Path
 
-from pyrogram import filters
+from pyrogram import filters, types
 from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
@@ -215,5 +215,5 @@ async def inspect_message(client, msg: Message):
         lines.append(f'Link: <a href="{escape(link, quote=True)}">Open message</a>')
     lines.extend(["", *_media_block(target), "", *_text_block(target)])
 
-    await msg.edit("\n".join(lines), parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+    await msg.edit("\n".join(lines), parse_mode=ParseMode.HTML, link_preview_options=types.LinkPreviewOptions(is_disabled=True))
 
