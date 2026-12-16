@@ -7,7 +7,7 @@ import tempfile
 
 import aiohttp
 
-from pyrogram import filters
+from pyrogram import filters, types
 from pyrogram.enums import ChatAction, ParseMode
 from pyrogram.types import Message
 
@@ -269,12 +269,12 @@ async def cmd_ai(client, msg: Message):
                 await msg.edit(
                     chunks[0] + f"\n\nvia {result['provider']} · {result['model']}",
                     parse_mode=None,
-                    disable_web_page_preview=True,
+                    link_preview_options=types.LinkPreviewOptions(is_disabled=True),
                 )
                 for chunk in chunks[1:]:
                     await client.send_message(
                         msg.chat.id, chunk, reply_to_message_id=msg.id,
-                        parse_mode=None, disable_web_page_preview=True,
+                        parse_mode=None, link_preview_options=types.LinkPreviewOptions(is_disabled=True),
                     )
             except Exception as exc:
                 print(f"[AI Manager] {type(exc).__name__}: {exc}", flush=True)
@@ -391,7 +391,7 @@ async def cmd_ai(client, msg: Message):
         await msg.edit(
             chunks[0] + f"\n\nvia Gemini · {Config.GEMINI_MODEL}",
             parse_mode=None,
-            disable_web_page_preview=True,
+            link_preview_options=types.LinkPreviewOptions(is_disabled=True),
         )
         for chunk in chunks[1:]:
             await client.send_message(
@@ -399,7 +399,7 @@ async def cmd_ai(client, msg: Message):
                 chunk,
                 reply_to_message_id=msg.id,
                 parse_mode=None,
-                disable_web_page_preview=True,
+                link_preview_options=types.LinkPreviewOptions(is_disabled=True),
             )
 
     except asyncio.TimeoutError:
