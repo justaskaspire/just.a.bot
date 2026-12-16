@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 
-from pyrogram import enums, filters
+from pyrogram import enums, filters, types
 from pyrogram.errors import FloodWait, RPCError
 from pyrogram.types import Message
 
@@ -361,7 +361,7 @@ async def cmd_search(client, msg: Message):
         next_query = re.sub(r"(?<!\S)page:\d+(?!\S)", "", raw[1]).strip()
         footer = f"\n\nUse <code>{P}search page:{page + 1} {escape(next_query)}</code> for next page."
         await msg.edit(title + "\n\n".join(blocks) + footer,
-                       disable_web_page_preview=True)
+                       link_preview_options=types.LinkPreviewOptions(is_disabled=True))
     except ValueError as exc:
         await msg.edit(f"❌ {escape(str(exc))}")
     except RPCError as exc:
@@ -403,7 +403,7 @@ async def cmd_media_search(client, msg: Message):
             await msg.edit("No matching media found in the scanned dialogs.")
             return
         await msg.edit("<b>MEDIA SEARCH</b>\n\n" + "\n\n".join(_format_result(x) for x in results[:PAGE_SIZE]),
-                       disable_web_page_preview=True)
+                       link_preview_options=types.LinkPreviewOptions(is_disabled=True))
     except Exception as exc:
         await msg.edit(f"❌ Media search failed: {escape(str(exc)[:200])}")
 
