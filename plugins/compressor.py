@@ -30,15 +30,21 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     try:
-        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
     except asyncio.TimeoutError:
         proc.kill()
         await proc.wait()
         raise RuntimeError("FFprobe timed out while reading the video duration.")
+    if proc.returncode != 0:
+        detail = stderr.decode(errors="replace").strip()
+        raise RuntimeError(
+            "FFprobe could not read the video duration."
+            + (f" {detail[-250:]}" if detail else "")
+        )
     try:
-        duration = float(stdout.decode().strip())
+        duration = float(stdout.decode(errors="replace").strip())
     except (TypeError, ValueError):
-        raise RuntimeError("Could not determine the video duration.")
+        raise RuntimeError("FFprobe returned an invalid video duration.")
     if duration <= 0:
         raise RuntimeError("The video has no valid duration.")
     return duration
