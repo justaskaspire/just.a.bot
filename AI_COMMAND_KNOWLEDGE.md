@@ -186,12 +186,17 @@ AI chat and assistant knowledge.
 - Reply to supported text, image, video, audio, voice, PDF, plain-text, or CSV media with `.ai` to ask the AI to analyze it. Inline media upload limit is 14 MiB.
 - `.ai reset`: clear this chat's in-memory conversation history.
 - `.ai status` or `.ai providers`: inspect configured providers and provider health.
-- `.ai models`: open the live OpenRouter free chat-model selector. It lists currently available zero-priced `:free` chat models and the OpenRouter Free Models Router, with pagination.
-- `.ai model <model_id>`: select a verified free OpenRouter model by exact ID. Use `.ai model auto` to use the OpenRouter Free Models Router.
+- `.ai models`: list the live OpenRouter free chat-model catalog using plain text, with numbered entries and pagination. This is a userbot, so it does not use inline keyboard buttons.
+- `.ai models openrouter [page]`: list a page of verified zero-priced OpenRouter chat models.
+- `.ai models cohere [page]`: list a page of non-deprecated Cohere chat models available to the configured API key.
+- `.ai model <number>`: select a numbered model from the most recently displayed page for this chat.
+- `.ai model <model_id>`: select a model by exact ID from a catalog previously displayed in this chat.
+- `.ai model auto`: use the OpenRouter Free Models Router.
 - `.ai use <provider>`: pin this chat to a configured provider.
 - `.ai use auto`: restore automatic provider selection/fallback.
 - Provider names supported by the manager: groq, gemini, cloudflare, sambanova, openrouter, cohere.
-- Model selection is currently available for OpenRouter. Only catalog entries with a `:free` ID and zero prompt/completion prices are selectable. The `openrouter/free` router is also available and routes to free models only.
+- OpenRouter selection is restricted to catalog entries with a `:free` ID and zero prompt/completion prices; the `openrouter/free` router is also available.
+- Cohere selection includes chat-compatible models returned by Cohere's authenticated model catalog. Cohere's catalog does not provide pricing, so the user must verify their account's trial/free quota and billing terms before selecting a model. Do not describe Cohere models as verified free.
 - Selected provider and model preferences are saved in `data/ai_settings.json` and survive process restarts. API keys remain in hosting environment variables and are never written to this file.
 - Text conversation history is kept in RAM (last six messages per chat) and is cleared when the bot process restarts.
 - AI can explain the commands documented in this file, but it does not execute, dispatch, or trigger them.
