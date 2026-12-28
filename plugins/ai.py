@@ -44,6 +44,7 @@ SYSTEM_PROMPT = (
 MAX_TELEGRAM_TEXT = 3900
 MAX_MEDIA_BYTES = 14 * 1024 * 1024
 _MODEL_CATALOGS = {}
+_MODEL_CATALOG_OFFSETS = {}
 _MODEL_LAST_PROVIDER = {}
 
 SUPPORTED_MIME_PREFIXES = ("image/", "audio/", "video/")
@@ -71,6 +72,7 @@ async def _show_models(message, provider="openrouter", page=1):
     page = max(1, min(int(page), page_count))
     chat_id = message.chat.id
     _MODEL_CATALOGS[(chat_id, provider)] = models
+    _MODEL_CATALOG_OFFSETS[(chat_id, provider)] = (page - 1) * page_size
     _MODEL_LAST_PROVIDER[chat_id] = provider
     selected = ai_selected_model(chat_id, provider) or ("openrouter/free" if provider == "openrouter" else "environment default")
     lines = [
@@ -322,8 +324,9 @@ async def cmd_ai(client, msg: Message):
             try:
                 if requested_model.isdigit():
                     catalog = _MODEL_CATALOGS.get((msg.chat.id, provider), [])
-                    index = int(requested_model) - 1
-                    if index < 0 or index >= min(20, len(catalog)):
+                    index = _MODEL_CATALOG_OFFSETS.get((msg.chat.id, provider), 0) + int(requested_model) - 1
+                    page_start = _MODEL_CATALOG_OFFSETS.get((msg.chat.id, provider), 0)
+                    if index < page_start or index >= min(page_start + 20, len(catalog)):
                         raise ValueError("Number is outside the last displayed model page. Run .ai models again.")
                     requested_model = catalog[index]["id"]
                 elif requested_model.lower() == "auto":
