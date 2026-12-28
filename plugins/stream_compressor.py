@@ -14,6 +14,7 @@ from utils.jobs import jobs_job
 from utils.helpers import get_media_info
 from utils.cancel_state import OperationCancelled, clear, is_cancelled, set_phase, start_phase
 from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
+from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -21,7 +22,7 @@ TEMP.mkdir(exist_ok=True)
 RESERVE_BYTES = 150 * 1024 * 1024
 
 
-def _status(progress, elapsed, output_size, downloaded, total):
+def _status(progress, elapsed, output_size, downloaded, total, encoder, crf):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
     total_text = fmt_bytes(total) if total else "unknown"
     return (
@@ -31,8 +32,8 @@ def _status(progress, elapsed, output_size, downloaded, total):
         f"📦 Output: {fmt_bytes(output_size)}\n"
         f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
         f"⏳ ETA: ~{fmt_eta(eta)}\n\n"
-        "🎬 640×360 · 23 FPS · H.264 CRF 26\n"
-        "🔊 AAC 60 kbps\n"
+        "🎬 Max 854×480 landscape / 480×854 portrait · original FPS\n"
+        f"🎚 {encoder} CRF {crf} · Medium · AAC 48 kbps\n"
         f"Send `{P}cancel` to stop."
     )
 
@@ -78,6 +79,13 @@ async def cmd_streamcompress(client, msg: Message):
         )
         return
 
+    try:
+        encoder, video_options = get_video_encoder_settings(ffmpeg)
+    except RuntimeError as exc:
+        await client.send_message(dest, f"❌ {exc}")
+        return
+
+    crf = 27 if encoder == "libx265" else 26
     user_id = client.me.id
     work_dir = TEMP / f"streamcompress_{msg.id}"
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -94,10 +102,9 @@ async def cmd_streamcompress(client, msg: Message):
         args = [
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
             "-i", "pipe:0",
-            "-map", "0:v:0", "-vf",
-            "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
-            "-pix_fmt", "yuv420p", "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
+            "-map", "0:v:0", "-vf", build_video_filter(),
+            *video_options,
+            "-map", "0:a:0?", "-c:a", "aac", "-b:a", "48k",
             "-f", "mp4", "-movflags", "+faststart",
             "-progress", "pipe:1", "-nostats", str(output_path),
         ]
@@ -152,7 +159,7 @@ async def cmd_streamcompress(client, msg: Message):
                     out_size = output_path.stat().st_size if output_path.exists() else 0
                     if psutil.disk_usage(str(TEMP)).free < RESERVE_BYTES:
                         raise RuntimeError("Storage safety reserve reached during encoding.")
-                    await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total))
+                    await safe_edit(status, _status(progress, elapsed, out_size, downloaded, total, encoder, crf))
 
         # FFmpeg may reject MP4 streams that need random access. In that case,
         # retry from a temporary seekable file, but only when disk headroom is known.
@@ -231,11 +238,23 @@ async def cmd_streamcompress(client, msg: Message):
             raise RuntimeError("Storage reserve reached; output was not uploaded.")
 
         output_size = output_path.stat().st_size
+        if downloaded and output_size >= downloaded:
+            await safe_edit(
+                status,
+                "ℹ️ **This video is already efficiently compressed.**\n"
+                f"Original: {fmt_bytes(downloaded)}\n"
+                f"New encode: {fmt_bytes(output_size)}\n"
+                "The new file is not smaller, so I kept the original instead."
+            )
+            return
         set_phase(user_id, "uploading")
         await safe_edit(status, f"⬆️ Uploading result...\nStreamed: {fmt_bytes(downloaded)}\nOutput: {fmt_bytes(output_size)}")
         sent = await client.send_video(
             dest, str(output_path),
-            caption=f"✅ **Streaming compression complete**\nInput streamed: `{fmt_bytes(downloaded)}`\nOutput: `{fmt_bytes(output_size)}`",
+            caption=(f"✅ **Streaming compression complete**\nInput: `{fmt_bytes(downloaded)}`"
+                     f"\nOutput: `{fmt_bytes(output_size)}`"
+                     f"\nVideo: `{encoder} · CRF {crf} · Medium`"
+                     "\nAudio: `AAC 48 kbps` · FPS: `Original`"),
             supports_streaming=True, progress=progress_cb,
             progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id, client),
         )

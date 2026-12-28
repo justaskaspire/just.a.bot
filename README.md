@@ -7,7 +7,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Download media from a replied-to message or supported Telegram message links.
 - Batch media downloads.
 - Split a replied-to video into independently playable clips using `.split <minutes>` (for example, `.split 10` creates clips of about 10 minutes each).
-- Compress videos using FFmpeg.
+- Compress videos using FFmpeg with H.265/HEVC (H.264 fallback), CRF 27, medium preset, aspect-ratio-safe 480p scaling, original frame rate, and AAC 48 kbps audio. Small inputs are not upscaled, and a larger re-encode is not uploaded.
 - Inspect filesystem and temporary-folder usage with `.storage`; safely clean temporary files when no media job is active or waiting.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
@@ -51,6 +51,10 @@ Never commit `.env`, `session_string.txt`, or any Telegram session file. A sessi
 Instagram photo posts can reject anonymous requests. To enable authenticated fallback, set `INSTAGRAM_COOKIES` in the hosting environment to the complete contents of a Netscape-format `cookies.txt` exported from a browser where you are logged in to Instagram. Alternatively, set `INSTAGRAM_COOKIES_FILE` to the path of a cookies file already present on the host. Restart the bot after changing either variable.
 
 Treat these cookies like a password: do not commit them to GitHub, put them in source code, or send them in Telegram/chat. Cookies can expire and may need to be refreshed. This does not bypass private-account permissions; the logged-in account must already be allowed to view the post.
+
+## Default video compression profile
+
+Both `.compress` and `.streamcompress` use the same profile: H.265/libx265, CRF 27, medium preset, yuv420p, AAC 48 kbps, and the source frame rate. If FFmpeg lacks libx265, the bot falls back to H.264/libx264 at CRF 26. Landscape videos are capped at 854×480, portrait videos at 480×854, and square videos at 480×480. Scaling preserves the source aspect ratio, rounds dimensions to even values, and never upscales smaller sources. If the encoded result is not smaller than the input, the bot keeps the original and does not upload the larger re-encode.
 
 ## Attribution
 

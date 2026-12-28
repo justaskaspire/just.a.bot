@@ -21,5 +21,8 @@ jobs:
       - name: Compile Python files
         run: python -m compileall -q .
 
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
       - name: Build Docker image
         run: docker build -t just-a-bot:ci .

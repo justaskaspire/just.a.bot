@@ -65,8 +65,10 @@ Reply to a video with `.ffprobe` to inspect technical media metadata such as con
 ### `.compress`
 Reply to a video with `.compress`.
 - No user-selectable arguments are implemented in the current command.
-- Current encode settings: 640x360 output canvas, 23 FPS, H.264/libx264, CRF 26, AAC audio at 60 kbps.
-- Uses a single FFmpeg encoding pass and reports progress.
+- Default video encoder: H.265/libx265, CRF 27, medium preset, yuv420p. If libx265 is unavailable, falls back to H.264/libx264 at CRF 26.
+- Resolution cap: 854×480 for landscape, 480×854 for portrait, and 480×480 for square video. Preserves aspect ratio, uses even dimensions, and never upscales smaller inputs.
+- Preserves the source frame rate (no forced FPS conversion). Audio is AAC at 48 kbps; videos without an audio stream are supported.
+- Uses a single FFmpeg encoding pass and reports progress. If the encoded output is not smaller than the source, the bot keeps the original and does not upload the larger file.
 - Requires FFmpeg and FFprobe, sufficient temporary disk space, and a supported video.
 - This command is managed as a job and can be cancelled with `.cancel`.
 

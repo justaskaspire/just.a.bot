@@ -17,6 +17,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
+from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -50,7 +51,7 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
     return duration
 
 
-def _compression_status(progress, elapsed, output_size):
+def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=27):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
     return (
         "⚙️ **Compressing video — single pass**\n"
@@ -58,10 +59,10 @@ def _compression_status(progress, elapsed, output_size):
         f"📦 Output so far: {fmt_bytes(output_size)}\n\n"
         f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
         f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
-        "🎬 Resolution: 640×360\n"
-        "🎞 FPS: 23\n"
-        "🎚 Quality: CRF 26\n"
-        "🔊 Audio: AAC 60 kbps\n\n"
+        "🎬 Resolution: max 854×480 landscape / 480×854 portrait\n"
+        "🎞 FPS: Original\n"
+        f"🎚 Encoder: {encoder} · CRF {crf} · Medium\n"
+        "🔊 Audio: AAC 48 kbps\n\n"
         "Send `.cancel` to stop."
     )
 
@@ -110,6 +111,12 @@ async def cmd_compress(client, msg: Message):
         )
         return
 
+    try:
+        encoder, video_options = get_video_encoder_settings(ffmpeg)
+    except RuntimeError as exc:
+        await client.send_message(dest, f"❌ {exc}")
+        return
+
     user_id = client.me.id
     work_dir = TEMP / f"compress_{msg.id}"
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -138,15 +145,14 @@ async def cmd_compress(client, msg: Message):
 
         set_phase(user_id, "compressing")
         encode_started = time.monotonic()
-        await safe_edit(status, _compression_status(0, 0, 0))
+        crf = 27 if encoder == "libx265" else 26
+        await safe_edit(status, _compression_status(0, 0, 0, encoder, crf))
 
-        video_filter = "scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,fps=23"
         args = [
             ffmpeg, "-y", "-i", str(actual_input),
-            "-map", "0:v:0", "-vf", video_filter,
-            "-c:v", "libx264", "-preset", "veryfast",
-            "-crf", "26", "-pix_fmt", "yuv420p",
-            "-map", "0:a:0?", "-c:a", "aac", "-b:a", "60k",
+            "-map", "0:v:0", "-vf", build_video_filter(),
+            *video_options,
+            "-map", "0:a:0?", "-c:a", "aac", "-b:a", "48k",
             "-f", "mp4", "-movflags", "+faststart",
             "-progress", "pipe:1", "-nostats", str(output_path),
         ]
@@ -181,7 +187,7 @@ async def cmd_compress(client, msg: Message):
                     progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
                     output_size = output_path.stat().st_size if output_path.exists() else 0
                     elapsed = time.monotonic() - encode_started
-                    await safe_edit(status, _compression_status(progress, elapsed, output_size))
+                    await safe_edit(status, _compression_status(progress, elapsed, output_size, encoder, crf))
 
         return_code = await process.wait()
         if return_code != 0:
@@ -191,6 +197,15 @@ async def cmd_compress(client, msg: Message):
             raise RuntimeError("FFmpeg did not create a valid compressed video.")
 
         compressed_size = output_path.stat().st_size
+        if compressed_size >= actual_size:
+            await safe_edit(
+                status,
+                "ℹ️ **This video is already efficiently compressed.**\n"
+                f"Original: {fmt_bytes(actual_size)}\n"
+                f"New encode: {fmt_bytes(compressed_size)}\n"
+                "The new file is not smaller, so I kept the original instead."
+            )
+            return
         await safe_edit(status, f"⚙️ **Compression complete**\n{make_bar(100)} **100.0%**")
         set_phase(user_id, "uploading")
         await safe_edit(status, 
@@ -199,7 +214,10 @@ async def cmd_compress(client, msg: Message):
         )
         sent = await client.send_video(
             dest, str(output_path),
-            caption=f"✅ **Compression complete**\nOriginal: `{fmt_bytes(actual_size)}`\nCompressed: `{fmt_bytes(compressed_size)}`",
+            caption=(f"✅ **Compression complete**\nOriginal: `{fmt_bytes(actual_size)}`"
+                     f"\nCompressed: `{fmt_bytes(compressed_size)}`"
+                     f"\nVideo: `{encoder} · CRF {crf} · Medium`"
+                     "\nAudio: `AAC 48 kbps` · FPS: `Original`"),
             supports_streaming=True, progress=progress_cb,
             progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id, client),
         )
