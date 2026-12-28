@@ -7,7 +7,8 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Download media from a replied-to message or supported Telegram message links.
 - Batch media downloads.
 - Split a replied-to video into independently playable clips using `.split <minutes>` (for example, `.split 10` creates clips of about 10 minutes each).
-- Compress videos using FFmpeg with H.265/HEVC (H.264 fallback), CRF 27, medium preset, aspect-ratio-safe 480p scaling, original frame rate, and AAC 48 kbps audio. Small inputs are not upscaled, and a larger re-encode is not uploaded.
+- Compress videos using `.compress` with H.265/HEVC (H.264 fallback), CRF 27, medium preset, aspect-ratio-safe 480p scaling, original frame rate, and AAC 48 kbps audio. Small inputs are not upscaled, and a larger re-encode is not uploaded.
+- Stream-compress Telegram videos with `.streamcompress`, using the same quality profile and a safe seekable-file fallback when required.
 - Inspect filesystem and temporary-folder usage with `.storage`; safely clean temporary files when no media job is active or waiting.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.

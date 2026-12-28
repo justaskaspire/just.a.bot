@@ -59,7 +59,7 @@ def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=2
         f"📦 Output so far: {fmt_bytes(output_size)}\n\n"
         f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
         f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
-        "🎬 Resolution: max 854×480 landscape / 480×854 portrait\n"
+        "🎬 Resolution: max 854×480 landscape / 480×854 portrait / 480×480 square\n"
         "🎞 FPS: Original\n"
         f"🎚 Encoder: {encoder} · CRF {crf} · Medium\n"
         "🔊 Audio: AAC 48 kbps\n\n"
