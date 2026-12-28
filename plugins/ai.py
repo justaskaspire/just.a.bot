@@ -9,7 +9,7 @@ import aiohttp
 
 from pyrogram import filters, types
 from pyrogram.enums import ChatAction, ParseMode
-from pyrogram.types import Message
+from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import app
 from config import Config
@@ -18,6 +18,10 @@ from ai.manager import (
     generate as ai_generate,
     reset_history as ai_reset_history,
     status_text as ai_status_text,
+    list_openrouter_free_models as ai_list_free_models,
+    set_model as ai_set_model,
+    selected_model as ai_selected_model,
+    set_provider as ai_set_provider,
 )
 
 P = Config.CMD_PREFIX
@@ -45,6 +49,73 @@ SUPPORTED_DOCUMENT_MIMES = {
     "text/plain",
     "text/csv",
 }
+
+async def _show_free_models(message, page=0):
+    try:
+        models = await ai_list_free_models()
+    except Exception as exc:
+        await message.edit(f"❌ Could not load OpenRouter free models: {str(exc)[:500]}")
+        return
+    if not models:
+        await message.edit("No free text chat models are currently listed by OpenRouter.")
+        return
+    page_size = 8
+    page_count = max(1, (len(models) + page_size - 1) // page_size)
+    page = max(0, min(page, page_count - 1))
+    current = ai_selected_model(message.chat.id) or "openrouter/free"
+    rows = []
+    for item in models[page * page_size:(page + 1) * page_size]:
+        model_id = item["id"]
+        label = item["name"][:28]
+        if model_id == current:
+            label = "✓ " + label[:26]
+        rows.append([InlineKeyboardButton(label, callback_data="aimodel:set:" + model_id)])
+    navigation = []
+    if page > 0:
+        navigation.append(InlineKeyboardButton("‹ Previous", callback_data=f"aimodel:page:{page - 1}"))
+    if page + 1 < page_count:
+        navigation.append(InlineKeyboardButton("Next ›", callback_data=f"aimodel:page:{page + 1}"))
+    if navigation:
+        rows.append(navigation)
+    rows.append([InlineKeyboardButton("Use Auto Free Router", callback_data="aimodel:auto")])
+    selected = current
+    text = (
+        "🧠 <b>FREE MODEL SELECTOR</b>\n"
+        f"Available: <b>{len(models)}</b> verified free chat models\n"
+        f"Page: <b>{page + 1}/{page_count}</b>\n"
+        f"Selected: <code>{selected}</code>\n\n"
+        "Only models with zero input and output prices are shown. "
+        "Catalog is refreshed from OpenRouter each time."
+    )
+    await message.edit(text, reply_markup=InlineKeyboardMarkup(rows), parse_mode=ParseMode.HTML)
+
+
+@app.on_callback_query(filters.regex(r"^aimodel:"))
+async def ai_model_callback(client, query):
+    if not query.from_user or query.from_user.id != app.me.id:
+        await query.answer("Not authorized.", show_alert=True)
+        return
+    data = query.data or ""
+    try:
+        if data.startswith("aimodel:page:"):
+            await query.answer()
+            await _show_free_models(query.message, int(data.rsplit(":", 1)[1]))
+            return
+        if data == "aimodel:auto":
+            await ai_set_model(query.message.chat.id, "auto")
+            await query.answer("Automatic free routing selected.")
+            await _show_free_models(query.message)
+            return
+        if data.startswith("aimodel:set:"):
+            model_id = data[len("aimodel:set:"):]
+            model = await ai_set_model(query.message.chat.id, model_id)
+            await query.answer("Selected: " + model["name"][:150])
+            await _show_free_models(query.message)
+            return
+        await query.answer("Unknown model action.", show_alert=True)
+    except Exception as exc:
+        await query.answer(str(exc)[:180], show_alert=True)
+
 
 def _split_text(text, limit=MAX_TELEGRAM_TEXT):
     """Split long AI output into Telegram-safe chunks without dropping text."""
@@ -253,7 +324,27 @@ async def cmd_ai(client, msg: Message):
             await msg.edit("🧠 <b>AI conversation memory cleared.</b>")
             return
         if normalized in {"status", "providers"}:
-            await msg.edit(ai_status_text(), parse_mode=ParseMode.HTML)
+            await msg.edit(ai_status_text(msg.chat.id), parse_mode=ParseMode.HTML)
+            return
+        if normalized in {"models", "model", "model list"}:
+            await _show_free_models(msg)
+            return
+        if normalized.startswith("model "):
+            requested_model = prompt.split(maxsplit=1)[1].strip()
+            try:
+                selected = await ai_set_model(msg.chat.id, requested_model)
+                label = selected["name"] if selected else "Automatic OpenRouter free routing"
+                await msg.edit(f"✅ AI model selected: <b>{label}</b>", parse_mode=ParseMode.HTML)
+            except Exception as exc:
+                await msg.edit(f"❌ {str(exc)[:500]}", parse_mode=None)
+            return
+        if normalized.startswith("use "):
+            requested_provider = prompt.split(maxsplit=1)[1].strip().lower()
+            try:
+                selected_provider = ai_set_provider(msg.chat.id, requested_provider)
+                await msg.edit(f"✅ AI provider: <b>{selected_provider}</b>", parse_mode=ParseMode.HTML)
+            except Exception as exc:
+                await msg.edit(f"❌ {str(exc)[:500]}", parse_mode=None)
             return
 
         wants_gemini_tools = bool(Config.GEMINI_API_KEY) and bool(
