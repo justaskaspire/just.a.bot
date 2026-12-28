@@ -65,10 +65,19 @@ Reply to a video with `.ffprobe` to inspect technical media metadata such as con
 ### `.compress`
 Reply to a video with `.compress`.
 - No user-selectable arguments are implemented in the current command.
-- Current encode settings: 640x360 output canvas, 23 FPS, H.264/libx264, CRF 26, AAC audio at 60 kbps.
-- Uses a single FFmpeg encoding pass and reports progress.
+- Default video encoder: H.265/libx265, CRF 27, medium preset, yuv420p. If libx265 is unavailable, falls back to H.264/libx264 at CRF 26.
+- Resolution cap: 854×480 for landscape, 480×854 for portrait, and 480×480 for square video. Preserves aspect ratio, uses even dimensions, and never upscales smaller inputs.
+- Preserves the source frame rate (no forced FPS conversion). Audio is AAC at 48 kbps; videos without an audio stream are supported.
+- Uses a single FFmpeg encoding pass and reports progress. If the encoded output is not smaller than the source, the bot keeps the original and does not upload the larger file.
 - Requires FFmpeg and FFprobe, sufficient temporary disk space, and a supported video.
 - This command is managed as a job and can be cancelled with `.cancel`.
+
+### `.streamcompress`
+Reply to a video with `.streamcompress` to feed Telegram media directly into FFmpeg instead of first downloading the complete source file.
+- Uses the same H.265 CRF 27, medium, aspect-ratio-safe 480p, original-FPS, AAC 48 kbps profile as `.compress`; falls back to H.264 CRF 26 if libx265 is unavailable.
+- If the stream cannot be decoded from a non-seekable input, it attempts a temporary-file fallback only when enough disk space is available.
+- Does not upload the re-encoded file if it is not smaller than the streamed source.
+- Requires FFmpeg, sufficient temporary disk space, and a supported video. The command is managed as a job and can be cancelled with `.cancel`.
 
 ### `.split <minutes>`
 Reply to a video with a clip duration in minutes.
@@ -177,9 +186,18 @@ AI chat and assistant knowledge.
 - Reply to supported text, image, video, audio, voice, PDF, plain-text, or CSV media with `.ai` to ask the AI to analyze it. Inline media upload limit is 14 MiB.
 - `.ai reset`: clear this chat's in-memory conversation history.
 - `.ai status` or `.ai providers`: inspect configured providers and provider health.
+- `.ai models`: list the live OpenRouter free chat-model catalog using plain text, with numbered entries and pagination. This is a userbot, so it does not use inline keyboard buttons.
+- `.ai models openrouter [page]`: list a page of verified zero-priced OpenRouter chat models.
+- `.ai models cohere [page]`: list a page of non-deprecated Cohere chat models available to the configured API key.
+- `.ai model <number>`: select a numbered model from the most recently displayed page for this chat.
+- `.ai model <model_id>`: select a model by exact ID from a catalog previously displayed in this chat.
+- `.ai model auto`: use the OpenRouter Free Models Router.
 - `.ai use <provider>`: pin this chat to a configured provider.
 - `.ai use auto`: restore automatic provider selection/fallback.
-- Provider names supported by the manager: groq, gemini, cloudflare, sambanova, openrouter.
+- Provider names supported by the manager: groq, gemini, cloudflare, sambanova, openrouter, cohere.
+- OpenRouter selection is restricted to catalog entries with a `:free` ID and zero prompt/completion prices; the `openrouter/free` router is also available.
+- Cohere selection includes chat-compatible models returned by Cohere's authenticated model catalog. Cohere's catalog does not provide pricing, so the user must verify their account's trial/free quota and billing terms before selecting a model. Do not describe Cohere models as verified free.
+- Selected provider and model preferences are saved in `data/ai_settings.json` and survive process restarts. API keys remain in hosting environment variables and are never written to this file.
 - Text conversation history is kept in RAM (last six messages per chat) and is cleared when the bot process restarts.
 - AI can explain the commands documented in this file, but it does not execute, dispatch, or trigger them.
 

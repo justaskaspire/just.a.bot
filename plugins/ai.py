@@ -18,6 +18,11 @@ from ai.manager import (
     generate as ai_generate,
     reset_history as ai_reset_history,
     status_text as ai_status_text,
+    list_openrouter_free_models as ai_list_free_models,
+    list_cohere_chat_models as ai_list_cohere_models,
+    set_model as ai_set_model,
+    selected_model as ai_selected_model,
+    set_provider as ai_set_provider,
 )
 
 P = Config.CMD_PREFIX
@@ -38,6 +43,9 @@ SYSTEM_PROMPT = (
 )
 MAX_TELEGRAM_TEXT = 3900
 MAX_MEDIA_BYTES = 14 * 1024 * 1024
+_MODEL_CATALOGS = {}
+_MODEL_CATALOG_OFFSETS = {}
+_MODEL_LAST_PROVIDER = {}
 
 SUPPORTED_MIME_PREFIXES = ("image/", "audio/", "video/")
 SUPPORTED_DOCUMENT_MIMES = {
@@ -45,6 +53,49 @@ SUPPORTED_DOCUMENT_MIMES = {
     "text/plain",
     "text/csv",
 }
+
+async def _show_models(message, provider="openrouter", page=1):
+    provider = (provider or "openrouter").strip().lower()
+    if provider not in ("openrouter", "cohere"):
+        await message.edit("Use: <code>.ai models openrouter</code> or <code>.ai models cohere</code>")
+        return
+    try:
+        models = await (ai_list_free_models() if provider == "openrouter" else ai_list_cohere_models())
+    except Exception as exc:
+        await message.edit(f"❌ Could not load {provider.title()} models: {str(exc)[:500]}", parse_mode=None)
+        return
+    if not models:
+        await message.edit(f"No chat models are currently available from {provider.title()}.")
+        return
+    page_size = 20
+    page_count = max(1, (len(models) + page_size - 1) // page_size)
+    page = max(1, min(int(page), page_count))
+    chat_id = message.chat.id
+    _MODEL_CATALOGS[(chat_id, provider)] = models
+    _MODEL_CATALOG_OFFSETS[(chat_id, provider)] = (page - 1) * page_size
+    _MODEL_LAST_PROVIDER[chat_id] = provider
+    selected = ai_selected_model(chat_id, provider) or ("openrouter/free" if provider == "openrouter" else "environment default")
+    lines = [
+        f"🧠 {provider.upper()} MODEL CATALOG",
+        f"Available chat models: {len(models)}",
+        f"Page: {page}/{page_count}",
+        f"Selected: {selected}",
+        "",
+    ]
+    for index, item in enumerate(models[(page - 1) * page_size:page * page_size], start=1):
+        lines.append(f"{index}. {item['name']}  [{item['id']}]")
+    lines.extend([
+        "",
+        f"Select by number: <code>.ai model 1</code>",
+        f"Next page: <code>.ai models {provider} {min(page + 1, page_count)}</code>",
+        f"Previous page: <code>.ai models {provider} {max(1, page - 1)}</code>",
+    ])
+    if provider == "openrouter":
+        lines.append("Only models verified at zero input and output price are listed.")
+        lines.append("Use <code>.ai model auto</code> for OpenRouter automatic free routing.")
+    else:
+        lines.append("Cohere's model catalog does not report prices. Check your Cohere plan and trial quota before selecting, to avoid charges.")
+    await message.edit("\n".join(lines), parse_mode=None)
 
 def _split_text(text, limit=MAX_TELEGRAM_TEXT):
     """Split long AI output into Telegram-safe chunks without dropping text."""
@@ -253,7 +304,52 @@ async def cmd_ai(client, msg: Message):
             await msg.edit("🧠 <b>AI conversation memory cleared.</b>")
             return
         if normalized in {"status", "providers"}:
-            await msg.edit(ai_status_text(), parse_mode=ParseMode.HTML)
+            await msg.edit(ai_status_text(msg.chat.id), parse_mode=ParseMode.HTML)
+            return
+        if normalized == "models" or normalized.startswith("models "):
+            args = prompt.split()
+            provider = args[1].lower() if len(args) > 1 else "openrouter"
+            try:
+                page = int(args[2]) if len(args) > 2 else 1
+            except ValueError:
+                page = 1
+            await _show_models(msg, provider, page)
+            return
+        if normalized in {"model", "model list"}:
+            await _show_models(msg, "openrouter")
+            return
+        if normalized.startswith("model "):
+            requested_model = prompt.split(maxsplit=1)[1].strip()
+            provider = _MODEL_LAST_PROVIDER.get(msg.chat.id, "openrouter")
+            try:
+                if requested_model.isdigit():
+                    catalog = _MODEL_CATALOGS.get((msg.chat.id, provider), [])
+                    index = _MODEL_CATALOG_OFFSETS.get((msg.chat.id, provider), 0) + int(requested_model) - 1
+                    page_start = _MODEL_CATALOG_OFFSETS.get((msg.chat.id, provider), 0)
+                    if index < page_start or index >= min(page_start + 20, len(catalog)):
+                        raise ValueError("Number is outside the last displayed model page. Run .ai models again.")
+                    requested_model = catalog[index]["id"]
+                elif requested_model.lower() == "auto":
+                    provider = "openrouter"
+                else:
+                    for candidate in ("openrouter", "cohere"):
+                        catalog = _MODEL_CATALOGS.get((msg.chat.id, candidate), [])
+                        if any(item["id"] == requested_model for item in catalog):
+                            provider = candidate
+                            break
+                selected = await ai_set_model(msg.chat.id, requested_model, provider)
+                label = selected["name"] if selected else "Automatic OpenRouter free routing"
+                await msg.edit(f"✅ AI model selected: {label} ({provider})", parse_mode=None)
+            except Exception as exc:
+                await msg.edit(f"❌ {str(exc)[:500]}", parse_mode=None)
+            return
+        if normalized.startswith("use "):
+            requested_provider = prompt.split(maxsplit=1)[1].strip().lower()
+            try:
+                selected_provider = ai_set_provider(msg.chat.id, requested_provider)
+                await msg.edit(f"✅ AI provider: <b>{selected_provider}</b>", parse_mode=ParseMode.HTML)
+            except Exception as exc:
+                await msg.edit(f"❌ {str(exc)[:500]}", parse_mode=None)
             return
 
         wants_gemini_tools = bool(Config.GEMINI_API_KEY) and bool(

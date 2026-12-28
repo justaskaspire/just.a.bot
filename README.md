@@ -7,7 +7,8 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Download media from a replied-to message or supported Telegram message links.
 - Batch media downloads.
 - Split a replied-to video into independently playable clips using `.split <minutes>` (for example, `.split 10` creates clips of about 10 minutes each).
-- Compress videos using FFmpeg.
+- Compress videos using `.compress` with H.265/HEVC (H.264 fallback), CRF 27, medium preset, aspect-ratio-safe 480p scaling, original frame rate, and AAC 48 kbps audio. Small inputs are not upscaled, and a larger re-encode is not uploaded.
+- Stream-compress Telegram videos with `.streamcompress`, using the same quality profile and a safe seekable-file fallback when required.
 - Inspect filesystem and temporary-folder usage with `.storage`; safely clean temporary files when no media job is active or waiting.
 - Copy/forward supported messages.
 - Progress updates and operation cancellation.
@@ -52,6 +53,10 @@ Instagram photo posts can reject anonymous requests. To enable authenticated fal
 
 Treat these cookies like a password: do not commit them to GitHub, put them in source code, or send them in Telegram/chat. Cookies can expire and may need to be refreshed. This does not bypass private-account permissions; the logged-in account must already be allowed to view the post.
 
+## Default video compression profile
+
+Both `.compress` and `.streamcompress` use the same profile: H.265/libx265, CRF 27, medium preset, yuv420p, AAC 48 kbps, and the source frame rate. If FFmpeg lacks libx265, the bot falls back to H.264/libx264 at CRF 26. Landscape videos are capped at 854×480, portrait videos at 480×854, and square videos at 480×480. Scaling preserves the source aspect ratio, rounds dimensions to even values, and never upscales smaller sources. If the encoded result is not smaller than the input, the bot keeps the original and does not upload the larger re-encode.
+
 ## Attribution
 
 See `ATTRIBUTION.md` for the upstream project and permission note.
@@ -67,10 +72,11 @@ Supported adapters:
 - Cloudflare Workers AI (OpenAI-compatible endpoint)
 - SambaNova (OpenAI-compatible endpoint)
 - OpenRouter (OpenAI-compatible endpoint)
+- Cohere (native Chat API v2)
 
-Set only the API keys you have in the hosting environment. For Cloudflare, both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are required. Models and provider order are configurable in `.env`; see `.env.example`.
+Set only the API keys you have in the hosting environment. For Cloudflare, both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are required. Models and provider order are configurable in `.env`; see `.env.example`. Cohere uses `COHERE_API_KEY` and `COHERE_MODEL`.
 
-Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters. Use `.ai providers` for the provider list, `.ai use groq` or `.ai use gemini` to pin this chat to one provider, and `.ai use auto` to restore automatic fallback. Manual mode does not fall back to another provider.
+Model selection uses userbot text commands, not inline keyboards: `.ai models` lists verified zero-priced OpenRouter chat models, `.ai models openrouter 2` opens another page, and `.ai model 3` selects a model from the last displayed page. `.ai model auto` restores OpenRouter's free router. For Cohere, use `.ai models cohere`, then `.ai model 1`; Cohere's model catalog does not expose pricing, so confirm your Cohere account's free/trial quota before selecting a model. `.ai use cohere` pins the provider, while `.ai use auto` restores provider fallback. Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters. Use `.ai providers` for the provider list, `.ai use groq`, `.ai use gemini` or `.ai use cohere` to pin this chat to one provider, and `.ai use auto` to restore automatic fallback. Manual mode does not fall back to another provider.
 
 The existing Gemini media-analysis path and Gemini web-search and URL-context tools are retained. Those advanced tools still require `GEMINI_API_KEY`. Media requests are not yet routed through provider fallback. The `.ai` system prompt loads the repository-maintained `AI_COMMAND_KNOWLEDGE.md` reference so every configured provider can explain the implemented commands, their syntax, requirements, limitations and examples. `.ai` is documentation and troubleshooting only: command execution/tool dispatch is disabled.
 
