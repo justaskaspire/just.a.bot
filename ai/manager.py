@@ -70,7 +70,10 @@ def _order():
 
 
 def _stat(name):
-    return _STATS.setdefault(name, {"requests": 0, "success": 0, "errors": 0, "last_error": ""})
+    return _STATS.setdefault(name, {
+        "requests": 0, "success": 0, "errors": 0,
+        "last_error": "", "diagnostic": None,
+    })
 
 
 def reset_history(chat_id):
@@ -103,8 +106,19 @@ def status_text(chat_id=None):
         state = "NOT CONFIGURED" if not enabled else (f"COOLDOWN {cooldown}s" if cooldown else "READY")
         marker = " ← selected" if selected == name else ""
         lines.append(f"• <b>{name.title()}</b>: {state}{marker} | {stat['success']} ok / {stat['errors']} errors")
-        if stat["last_error"]:
-            lines.append(f"  Last error: {stat['last_error'][:100]}")
+        diagnostic = stat.get("diagnostic")
+        if diagnostic:
+            lines.extend([
+                f"  Upstream provider: {diagnostic.get('upstream_provider') or 'Not reported'}",
+                f"  Model ID: {diagnostic.get('model_id') or cfg['model']}",
+                f"  HTTP status: {diagnostic.get('http_status', 'Unknown')}",
+                f"  Actual error: {diagnostic.get('error', 'Unknown')[:180]}",
+                f"  Retry: {'YES' if diagnostic.get('retry') else 'NO'}",
+                f"  Fallback: {'YES' if diagnostic.get('fallback') else 'NO'}",
+                f"  Advice: {diagnostic.get('advice', 'Check provider status.')}",
+            ])
+        elif stat["last_error"]:
+            lines.append(f"  Last error: {stat['last_error'][:180]}")
     lines.extend(["", f"Conversation chats in RAM: {len(_HISTORY)}",
                   f"History: last {MAX_HISTORY_MESSAGES} messages per chat",
                   "Switch: <code>.ai use groq</code> · <code>.ai use gemini</code> · <code>.ai use auto</code>"])
@@ -127,9 +141,47 @@ def _gemini_payload(messages):
 
 
 class ProviderError(Exception):
-    def __init__(self, status, message, headers=None):
+    def __init__(self, status, message, headers=None, upstream_provider=None):
         super().__init__(message)
-        self.status, self.headers = status, headers or {}
+        self.status = status
+        self.headers = headers or {}
+        self.upstream_provider = upstream_provider
+
+
+def _provider_error_detail(data, fallback):
+    """Extract a useful upstream message and provider name from API error bodies."""
+    error = data.get("error") if isinstance(data, dict) else None
+    if not isinstance(error, dict):
+        error = data if isinstance(data, dict) else {}
+    metadata = error.get("metadata") or {}
+    if not isinstance(metadata, dict):
+        metadata = {}
+    upstream = (
+        metadata.get("provider_name")
+        or metadata.get("provider")
+        or error.get("provider_name")
+    )
+    detail = error.get("message") or error.get("code") or data.get("message") or fallback
+    raw = metadata.get("raw")
+    if raw and not detail:
+        detail = raw
+    if isinstance(detail, (dict, list)):
+        detail = str(detail)
+    return str(detail)[:300], str(upstream)[:100] if upstream else None
+
+
+def _diagnostic_advice(status, auto_fallback):
+    retry = status == 429 or status >= 500 or status in (408, 425)
+    fallback = bool(auto_fallback)
+    if retry:
+        advice = "Retry after cooldown; AUTO mode will try another configured provider."
+    elif status in (401, 403):
+        advice = "Check the API key, account access, and model permissions; AUTO mode will try another provider."
+    elif status in (400, 404, 422):
+        advice = "Check the model ID and request compatibility; AUTO mode will try another provider."
+    else:
+        advice = "Inspect the provider error; AUTO mode will try another configured provider."
+    return retry, fallback, advice
 
 
 async def _call_provider(session, name, cfg, messages):
@@ -143,10 +195,8 @@ async def _call_provider(session, name, cfg, messages):
         async with session.post(cfg["url"], headers=_headers(name, cfg["key"]), json=payload) as response:
             data = await response.json(content_type=None)
             if response.status >= 400:
-                detail = data.get("message") or data.get("error") or "Cohere request failed"
-                if isinstance(detail, dict):
-                    detail = detail.get("message") or str(detail)
-                raise ProviderError(response.status, str(detail)[:300], response.headers)
+                detail, upstream = _provider_error_detail(data, "Cohere request failed")
+                raise ProviderError(response.status, detail, response.headers, upstream)
             content = ((data.get("message") or {}).get("content") or [])
             answer = "".join(
                 item.get("text", "") for item in content
@@ -161,8 +211,8 @@ async def _call_provider(session, name, cfg, messages):
         async with session.post(url, json=_gemini_payload(messages)) as response:
             data = await response.json(content_type=None)
             if response.status >= 400:
-                detail = (data.get("error") or {}).get("message", "Gemini request failed")
-                raise ProviderError(response.status, str(detail)[:300], response.headers)
+                detail, upstream = _provider_error_detail(data, "Gemini request failed")
+                raise ProviderError(response.status, detail, response.headers, upstream)
             candidates = data.get("candidates") or []
             parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
             answer = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
@@ -174,10 +224,8 @@ async def _call_provider(session, name, cfg, messages):
     async with session.post(cfg["url"], headers=_headers(name, cfg["key"]), json=payload) as response:
         data = await response.json(content_type=None)
         if response.status >= 400:
-            detail = data.get("error", {})
-            if isinstance(detail, dict):
-                detail = detail.get("message") or detail.get("code") or str(detail)
-            raise ProviderError(response.status, str(detail)[:300], response.headers)
+            detail, upstream = _provider_error_detail(data, f"{name.title()} request failed")
+            raise ProviderError(response.status, detail, response.headers, upstream)
         choices = data.get("choices") or []
         answer = ((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
         if not answer:
@@ -240,7 +288,19 @@ async def generate(chat_id, prompt):
                     _COOLDOWNS[name] = time.time() + 30
                 except ProviderError as exc:
                     stat["errors"] += 1
-                    stat["last_error"] = f"HTTP {exc.status}: {str(exc)[:120]}"
+                    stat["last_error"] = f"HTTP {exc.status}: {str(exc)[:180]}"
+                    retry, fallback, advice = _diagnostic_advice(
+                        exc.status, auto_fallback=selected is None
+                    )
+                    stat["diagnostic"] = {
+                        "upstream_provider": exc.upstream_provider,
+                        "model_id": cfg["model"],
+                        "http_status": exc.status,
+                        "error": str(exc)[:300],
+                        "retry": retry,
+                        "fallback": fallback,
+                        "advice": advice,
+                    }
                     cooldown = _cooldown_seconds(exc)
                     if cooldown:
                         _COOLDOWNS[name] = time.time() + cooldown
