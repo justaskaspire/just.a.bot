@@ -46,6 +46,41 @@ def _format_duration(seconds: float) -> str:
     minutes, secs = divmod(remainder, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
 
+async def _probe_media(ffprobe: str, path: Path) -> dict:
+    proc = await asyncio.create_subprocess_exec(ffprobe, '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
+    except asyncio.TimeoutError:
+        proc.kill(); await proc.wait(); return {}
+    if proc.returncode != 0: return {}
+    import json
+    try: data = json.loads(stdout.decode(errors='replace'))
+    except (ValueError, TypeError): return {}
+    streams = data.get('streams', [])
+    video = next((s for s in streams if s.get('codec_type') == 'video'), {})
+    audio = next((s for s in streams if s.get('codec_type') == 'audio'), {})
+    fmt = data.get('format', {})
+    def number(v):
+        try: return int(float(v))
+        except (TypeError, ValueError): return 0
+    def fps(v):
+        try:
+            n, d = v.split('/', 1); return round(float(n) / float(d), 2) if float(d) else 0
+        except (AttributeError, ValueError, ZeroDivisionError): return 0
+    return {'width': video.get('width'), 'height': video.get('height'), 'fps': fps(video.get('avg_frame_rate') or video.get('r_frame_rate')), 'video_codec': video.get('codec_name', 'unknown').upper(), 'video_bitrate': number(video.get('bit_rate') or fmt.get('bit_rate')), 'audio_codec': audio.get('codec_name', 'none').upper(), 'audio_bitrate': number(audio.get('bit_rate')), 'duration': number(fmt.get('duration'))}
+
+def _rate_text(value):
+    return str(round(value / 1000)) + ' kbps' if value else 'unknown'
+
+def _media_line(info):
+    dims = str(info.get('width')) + '×' + str(info.get('height')) if info.get('width') and info.get('height') else 'unknown resolution'
+    rate = (str(info['fps']) + ' FPS') if info.get('fps') else 'FPS unknown'
+    return dims + ' · ' + rate + ' · ' + str(info.get('video_codec') or 'unknown') + '\nBitrate: ' + _rate_text(info.get('video_bitrate', 0))
+
+def _savings_text(original_size, output_size):
+    saved = max(0, original_size - output_size)
+    percent = saved / original_size * 100 if original_size else 0
+    return '📉 Saved: ' + fmt_bytes(saved) + ' (' + format(percent, '.1f') + '%)'
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 RESERVE_BYTES = 150 * 1024 * 1024
@@ -94,8 +129,9 @@ async def cmd_streamcompress(client, msg: Message):
         return
 
     ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        await client.send_message(dest, "❌ FFmpeg was not found on this host.")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        await client.send_message(dest, "❌ FFmpeg and FFprobe are required on this host.")
         return
 
     # Input is streamed from Telegram; only the encoded output needs local disk.
@@ -125,6 +161,8 @@ async def cmd_streamcompress(client, msg: Message):
     downloaded = 0
     started = time.monotonic()
     duration = float(getattr(source.video, "duration", 0) if source.video else getattr(source.video_note, "duration", 0) if source.video_note else getattr(source.animation, "duration", 0) if source.animation else 0)
+    media_obj = source.video or source.video_note or source.animation or source.document
+    original_info = {"width": getattr(media_obj, "width", None), "height": getattr(media_obj, "height", None), "fps": 0, "video_codec": "unknown", "video_bitrate": int(total * 8 / duration) if total and duration else 0, "audio_codec": "unknown", "audio_bitrate": 0, "duration": duration}
 
     try:
         start_phase(user_id, "downloading")
@@ -278,16 +316,23 @@ async def cmd_streamcompress(client, msg: Message):
             return
         set_phase(user_id, "uploading")
         await safe_edit(status, f"⬆️ Uploading result...\nStreamed: {fmt_bytes(downloaded)}\nOutput: {fmt_bytes(output_size)}")
+        output_info = await _probe_media(ffprobe, output_path)
+        processing_time = time.monotonic() - started
         thumb_path = work_dir / "thumbnail.jpg"
         has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
         sent = await client.send_video(
             dest, str(output_path),
             thumb=str(thumb_path) if has_thumb else None,
-            caption=(f"✅ **Streaming compression complete**\nInput: `{fmt_bytes(downloaded)}`"
-                     f"\nOutput: `{fmt_bytes(output_size)}`"
-                     f"\nDuration: `{_format_duration(duration)}`"
-                     f"\nVideo: `{encoder} · CRF {crf} · Medium`"
-                     "\nAudio: `AAC 48 kbps` · FPS: `Original`"),
+            caption=(f"✅ **Compressed by just.a.bot**\n\n"
+                     f"📦 Size: {fmt_bytes(downloaded)} → {fmt_bytes(output_size)}\n"
+                     f"{_savings_text(downloaded, output_size)}\n\n"
+                     f"🎬 **Original**\n{_media_line(original_info)}\n"
+                     f"Audio: {original_info.get('audio_codec', 'unknown')} {_rate_text(original_info.get('audio_bitrate', 0))}\n\n"
+                     f"⚙️ **Compressed**\n{_media_line(output_info)}\n"
+                     f"Audio: {output_info.get('audio_codec', 'unknown')} {_rate_text(output_info.get('audio_bitrate', 0))}\n"
+                     f"CRF {crf} · medium\n\n"
+                     f"⏱ Duration: {_format_duration(duration)}\n"
+                     f"🕒 Processing time: {_format_duration(processing_time)}"),
             supports_streaming=True, progress=progress_cb,
             progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id, client),
         )
