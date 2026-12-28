@@ -104,7 +104,7 @@ async def cmd_screenshot(client, msg: Message):
             if custom_time is None:
                 await msg.edit(
                     f"Invalid timestamp. Use `{P}screenshot 00:00:15` "
-                    "or enter any positive screenshot count."
+                    "or use a valid timestamp."
                 )
                 return
 
@@ -153,7 +153,12 @@ async def cmd_screenshot(client, msg: Message):
 
     # The original video and generated JPEGs coexist until upload completes.
     free_disk = psutil.disk_usage(str(TEMP)).free
-    # No fixed screenshot-count cap. Reserve an estimated 512 KiB per frame\n    # so large requests fail early when available disk space is insufficient.\n    frame_reserve = count * 512 * 1024 if custom_time is None else 512 * 1024\n    required = (size if size else 30 * 1024 * 1024) + max(\n        20 * 1024 * 1024, frame_reserve\n    )
+    # No fixed screenshot-count cap. Reserve an estimated 512 KiB per frame
+    # so large requests fail early when available disk space is insufficient.
+    frame_reserve = count * 512 * 1024 if custom_time is None else 512 * 1024
+    required = (size if size else 30 * 1024 * 1024) + max(
+        20 * 1024 * 1024, frame_reserve
+    )
     if free_disk < required:
         shutil.rmtree(work_dir, ignore_errors=True)
         await msg.edit("❌ Not enough free disk space to process this video safely.")
