@@ -49,6 +49,41 @@ def _format_duration(seconds: float) -> str:
     minutes, secs = divmod(remainder, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
 
+async def _probe_media(ffprobe: str, path: Path) -> dict:
+    proc = await asyncio.create_subprocess_exec(ffprobe, '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
+    except asyncio.TimeoutError:
+        proc.kill(); await proc.wait(); return {}
+    if proc.returncode != 0: return {}
+    import json
+    try: data = json.loads(stdout.decode(errors='replace'))
+    except (ValueError, TypeError): return {}
+    streams = data.get('streams', [])
+    video = next((s for s in streams if s.get('codec_type') == 'video'), {})
+    audio = next((s for s in streams if s.get('codec_type') == 'audio'), {})
+    fmt = data.get('format', {})
+    def number(v):
+        try: return int(float(v))
+        except (TypeError, ValueError): return 0
+    def fps(v):
+        try:
+            n, d = v.split('/', 1); return round(float(n) / float(d), 2) if float(d) else 0
+        except (AttributeError, ValueError, ZeroDivisionError): return 0
+    return {'width': video.get('width'), 'height': video.get('height'), 'fps': fps(video.get('avg_frame_rate') or video.get('r_frame_rate')), 'video_codec': video.get('codec_name', 'unknown').upper(), 'video_bitrate': number(video.get('bit_rate') or fmt.get('bit_rate')), 'audio_codec': audio.get('codec_name', 'none').upper(), 'audio_bitrate': number(audio.get('bit_rate')), 'duration': number(fmt.get('duration'))}
+
+def _rate_text(value):
+    return str(round(value / 1000)) + ' kbps' if value else 'unknown'
+
+def _media_line(info):
+    dims = str(info.get('width')) + '×' + str(info.get('height')) if info.get('width') and info.get('height') else 'unknown resolution'
+    rate = (str(info['fps']) + ' FPS') if info.get('fps') else 'FPS unknown'
+    return dims + ' · ' + rate + ' · ' + str(info.get('video_codec') or 'unknown') + '\nBitrate: ' + _rate_text(info.get('video_bitrate', 0))
+
+def _savings_text(original_size, output_size):
+    saved = max(0, original_size - output_size)
+    percent = saved / original_size * 100 if original_size else 0
+    return '📉 Saved: ' + fmt_bytes(saved) + ' (' + format(percent, '.1f') + '%)'
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
@@ -152,6 +187,7 @@ async def cmd_compress(client, msg: Message):
     input_suffix = Path(media.get("name") or "").suffix or ".bin"
     input_path = work_dir / f"original{input_suffix}"
     output_path = work_dir / "compressed.mp4"
+    job_started = time.monotonic()
     status = await client.send_message(dest, "⬇️ Downloading video...")
     start_phase(user_id, "downloading")
     process = None
@@ -170,7 +206,9 @@ async def cmd_compress(client, msg: Message):
         actual_size = actual_input.stat().st_size
         if actual_size == 0:
             raise RuntimeError("Downloaded video is empty.")
+        original_info = await _probe_media(ffprobe, actual_input)
         duration = await _probe_duration(ffprobe, actual_input)
+        original_info["duration"] = duration
 
         set_phase(user_id, "compressing")
         encode_started = time.monotonic()
@@ -241,16 +279,23 @@ async def cmd_compress(client, msg: Message):
             "⬆️ Uploading compressed video...\n"
             f"Original: {fmt_bytes(actual_size)}\nCompressed: {fmt_bytes(compressed_size)}"
         )
+        output_info = await _probe_media(ffprobe, output_path)
+        processing_time = time.monotonic() - job_started
         thumb_path = work_dir / "thumbnail.jpg"
         has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
         sent = await client.send_video(
             dest, str(output_path),
             thumb=str(thumb_path) if has_thumb else None,
-            caption=(f"✅ **Compression complete**\nOriginal: `{fmt_bytes(actual_size)}`"
-                     f"\nCompressed: `{fmt_bytes(compressed_size)}`"
-                     f"\nDuration: `{_format_duration(duration)}`"
-                     f"\nVideo: `{encoder} · CRF {crf} · Medium`"
-                     "\nAudio: `AAC 48 kbps` · FPS: `Original`"),
+            caption=(f"✅ **Compressed by just.a.bot**\n\n"
+                     f"📦 Size: {fmt_bytes(actual_size)} → {fmt_bytes(compressed_size)}\n"
+                     f"{_savings_text(actual_size, compressed_size)}\n\n"
+                     f"🎬 **Original**\n{_media_line(original_info)}\n"
+                     f"Audio: {original_info.get('audio_codec', 'unknown')} {_rate_text(original_info.get('audio_bitrate', 0))}\n\n"
+                     f"⚙️ **Compressed**\n{_media_line(output_info)}\n"
+                     f"Audio: {output_info.get('audio_codec', 'unknown')} {_rate_text(output_info.get('audio_bitrate', 0))}\n"
+                     f"CRF {crf} · medium\n\n"
+                     f"⏱ Duration: {_format_duration(duration)}\n"
+                     f"🕒 Processing time: {_format_duration(processing_time)}"),
             supports_streaming=True, progress=progress_cb,
             progress_args=(status, time.time(), [0.0], "Upload", "Compressed video", user_id, client),
         )
