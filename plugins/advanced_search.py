@@ -1,6 +1,6 @@
-"""Advanced Telegram search with bounded server-side search and opt-in local indexing.
+"""Advanced Telegram search with bounded server-side search and optional local-index lookup.
 
-Local message content is stored only for chats explicitly indexed with .index.
+Existing local-index data is read-only from this command.
 """
 import asyncio
 import re
@@ -358,7 +358,7 @@ async def cmd_search(client, msg: Message):
             title += f"\n<i>Global scan: up to {GLOBAL_DIALOG_LIMIT} recent dialogs</i>"
         title += "\n\n"
         next_query = re.sub(r"(?<!\S)page:\d+(?!\S)", "", raw[1]).strip()
-        footer = f"\n\nUse <code>{P}search page:{page + 1} {escape(next_query)}</code> for next page."
+        footer = f"\n\nUse <code>{P}find page:{page + 1} {escape(next_query)}</code> for next page."
         await msg.edit(title + "\n\n".join(blocks) + footer,
                        link_preview_options=types.LinkPreviewOptions(is_disabled=True))
     except ValueError as exc:
