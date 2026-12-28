@@ -410,9 +410,12 @@ async def generate(chat_id, prompt):
     if len(prompt) > MAX_INPUT_CHARS:
         raise ValueError(f"Message is too long (maximum {MAX_INPUT_CHARS} characters).")
     cfgs = _provider_configs()
-    chosen_model = selected_model(chat_id)
+    chosen_model = selected_model(chat_id, "openrouter")
     if chosen_model:
         cfgs["openrouter"]["model"] = chosen_model
+    chosen_cohere_model = selected_model(chat_id, "cohere")
+    if chosen_cohere_model:
+        cfgs["cohere"]["model"] = chosen_cohere_model
     history = list(_HISTORY.get(str(chat_id), []))
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(history[-MAX_HISTORY_MESSAGES:])
