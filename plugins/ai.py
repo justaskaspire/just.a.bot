@@ -1,6 +1,5 @@
 import asyncio
 import base64
-import hashlib
 import mimetypes
 import os
 import re
@@ -10,7 +9,7 @@ import aiohttp
 
 from pyrogram import filters, types
 from pyrogram.enums import ChatAction, ParseMode
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import Message
 
 from bot import app
 from config import Config
@@ -20,6 +19,7 @@ from ai.manager import (
     reset_history as ai_reset_history,
     status_text as ai_status_text,
     list_openrouter_free_models as ai_list_free_models,
+    list_cohere_chat_models as ai_list_cohere_models,
     set_model as ai_set_model,
     selected_model as ai_selected_model,
     set_provider as ai_set_provider,
@@ -43,7 +43,8 @@ SYSTEM_PROMPT = (
 )
 MAX_TELEGRAM_TEXT = 3900
 MAX_MEDIA_BYTES = 14 * 1024 * 1024
-_MODEL_PICK_IDS = {}
+_MODEL_CATALOGS = {}
+_MODEL_LAST_PROVIDER = {}
 
 SUPPORTED_MIME_PREFIXES = ("image/", "audio/", "video/")
 SUPPORTED_DOCUMENT_MIMES = {
@@ -52,79 +53,47 @@ SUPPORTED_DOCUMENT_MIMES = {
     "text/csv",
 }
 
-async def _show_free_models(message, page=0):
+async def _show_models(message, provider="openrouter", page=1):
+    provider = (provider or "openrouter").strip().lower()
+    if provider not in ("openrouter", "cohere"):
+        await message.edit("Use: <code>.ai models openrouter</code> or <code>.ai models cohere</code>")
+        return
     try:
-        models = await ai_list_free_models()
+        models = await (ai_list_free_models() if provider == "openrouter" else ai_list_cohere_models())
     except Exception as exc:
-        await message.edit(f"❌ Could not load OpenRouter free models: {str(exc)[:500]}")
+        await message.edit(f"❌ Could not load {provider.title()} models: {str(exc)[:500]}", parse_mode=None)
         return
     if not models:
-        await message.edit("No free text chat models are currently listed by OpenRouter.")
+        await message.edit(f"No chat models are currently available from {provider.title()}.")
         return
-    _MODEL_PICK_IDS.clear()
-    page_size = 8
+    page_size = 20
     page_count = max(1, (len(models) + page_size - 1) // page_size)
-    page = max(0, min(page, page_count - 1))
-    current = ai_selected_model(message.chat.id) or "openrouter/free"
-    rows = []
-    for item in models[page * page_size:(page + 1) * page_size]:
-        model_id = item["id"]
-        label = item["name"][:28]
-        if model_id == current:
-            label = "✓ " + label[:26]
-        token = hashlib.sha1(model_id.encode("utf-8")).hexdigest()[:12]
-        _MODEL_PICK_IDS[token] = model_id
-        rows.append([InlineKeyboardButton(label, callback_data=f"aimodel:pick:{token}")])
-    navigation = []
-    if page > 0:
-        navigation.append(InlineKeyboardButton("‹ Previous", callback_data=f"aimodel:page:{page - 1}"))
-    if page + 1 < page_count:
-        navigation.append(InlineKeyboardButton("Next ›", callback_data=f"aimodel:page:{page + 1}"))
-    if navigation:
-        rows.append(navigation)
-    rows.append([InlineKeyboardButton("Use Auto Free Router", callback_data="aimodel:auto")])
-    selected = current
-    text = (
-        "🧠 <b>FREE MODEL SELECTOR</b>\n"
-        f"Available: <b>{len(models)}</b> verified free chat models\n"
-        f"Page: <b>{page + 1}/{page_count}</b>\n"
-        f"Selected: <code>{selected}</code>\n\n"
-        "Only models with zero input and output prices are shown. "
-        "Catalog is refreshed from OpenRouter each time."
-    )
-    await message.edit(text, reply_markup=InlineKeyboardMarkup(rows), parse_mode=ParseMode.HTML)
-
-
-@app.on_callback_query(filters.regex(r"^aimodel:"))
-async def ai_model_callback(client, query):
-    if not query.from_user or query.from_user.id != app.me.id:
-        await query.answer("Not authorized.", show_alert=True)
-        return
-    data = query.data or ""
-    try:
-        if data.startswith("aimodel:page:"):
-            await query.answer()
-            await _show_free_models(query.message, int(data.rsplit(":", 1)[1]))
-            return
-        if data == "aimodel:auto":
-            await ai_set_model(query.message.chat.id, "auto")
-            await query.answer("Automatic free routing selected.")
-            await _show_free_models(query.message)
-            return
-        if data.startswith("aimodel:pick:"):
-            token = data.rsplit(":", 1)[1]
-            model_id = _MODEL_PICK_IDS.get(token)
-            if not model_id:
-                await query.answer("This menu expired. Open .ai models again.", show_alert=True)
-                return
-            model = await ai_set_model(query.message.chat.id, model_id)
-            await query.answer("Selected: " + model["name"][:150])
-            await _show_free_models(query.message)
-            return
-        await query.answer("Unknown model action.", show_alert=True)
-    except Exception as exc:
-        await query.answer(str(exc)[:180], show_alert=True)
-
+    page = max(1, min(int(page), page_count))
+    chat_id = message.chat.id
+    _MODEL_CATALOGS[(chat_id, provider)] = models
+    _MODEL_LAST_PROVIDER[chat_id] = provider
+    selected = ai_selected_model(chat_id, provider) or ("openrouter/free" if provider == "openrouter" else "environment default")
+    lines = [
+        f"🧠 {provider.upper()} MODEL CATALOG",
+        f"Available chat models: {len(models)}",
+        f"Page: {page}/{page_count}",
+        f"Selected: {selected}",
+        "",
+    ]
+    for index, item in enumerate(models[(page - 1) * page_size:page * page_size], start=1):
+        lines.append(f"{index}. {item['name']}  [{item['id']}]")
+    lines.extend([
+        "",
+        f"Select by number: <code>.ai model 1</code>",
+        f"Next page: <code>.ai models {provider} {min(page + 1, page_count)}</code>",
+        f"Previous page: <code>.ai models {provider} {max(1, page - 1)}</code>",
+    ])
+    if provider == "openrouter":
+        lines.append("Only models verified at zero input and output price are listed.")
+        lines.append("Use <code>.ai model auto</code> for OpenRouter automatic free routing.")
+    else:
+        lines.append("Cohere's model catalog does not report prices. Check your Cohere plan and trial quota before selecting, to avoid charges.")
+    await message.edit("\n".join(lines), parse_mode=None)
 
 def _split_text(text, limit=MAX_TELEGRAM_TEXT):
     """Split long AI output into Telegram-safe chunks without dropping text."""
@@ -335,15 +304,39 @@ async def cmd_ai(client, msg: Message):
         if normalized in {"status", "providers"}:
             await msg.edit(ai_status_text(msg.chat.id), parse_mode=ParseMode.HTML)
             return
-        if normalized in {"models", "model", "model list"}:
-            await _show_free_models(msg)
+        if normalized == "models" or normalized.startswith("models "):
+            args = prompt.split()
+            provider = args[1].lower() if len(args) > 1 else "openrouter"
+            try:
+                page = int(args[2]) if len(args) > 2 else 1
+            except ValueError:
+                page = 1
+            await _show_models(msg, provider, page)
+            return
+        if normalized in {"model", "model list"}:
+            await _show_models(msg, "openrouter")
             return
         if normalized.startswith("model "):
             requested_model = prompt.split(maxsplit=1)[1].strip()
+            provider = _MODEL_LAST_PROVIDER.get(msg.chat.id, "openrouter")
             try:
-                selected = await ai_set_model(msg.chat.id, requested_model)
+                if requested_model.isdigit():
+                    catalog = _MODEL_CATALOGS.get((msg.chat.id, provider), [])
+                    index = int(requested_model) - 1
+                    if index < 0 or index >= min(20, len(catalog)):
+                        raise ValueError("Number is outside the last displayed model page. Run .ai models again.")
+                    requested_model = catalog[index]["id"]
+                elif requested_model.lower() == "auto":
+                    provider = "openrouter"
+                else:
+                    for candidate in ("openrouter", "cohere"):
+                        catalog = _MODEL_CATALOGS.get((msg.chat.id, candidate), [])
+                        if any(item["id"] == requested_model for item in catalog):
+                            provider = candidate
+                            break
+                selected = await ai_set_model(msg.chat.id, requested_model, provider)
                 label = selected["name"] if selected else "Automatic OpenRouter free routing"
-                await msg.edit(f"✅ AI model selected: <b>{label}</b>", parse_mode=ParseMode.HTML)
+                await msg.edit(f"✅ AI model selected: {label} ({provider})", parse_mode=None)
             except Exception as exc:
                 await msg.edit(f"❌ {str(exc)[:500]}", parse_mode=None)
             return
