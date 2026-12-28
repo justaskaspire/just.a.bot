@@ -69,7 +69,8 @@ async def _show_free_models(message, page=0):
         label = item["name"][:28]
         if model_id == current:
             label = "✓ " + label[:26]
-        rows.append([InlineKeyboardButton(label, callback_data="aimodel:set:" + model_id)])
+        absolute_index = page * page_size + len(rows)
+        rows.append([InlineKeyboardButton(label, callback_data=f"aimodel:pick:{absolute_index}")])
     navigation = []
     if page > 0:
         navigation.append(InlineKeyboardButton("‹ Previous", callback_data=f"aimodel:page:{page - 1}"))
@@ -106,9 +107,13 @@ async def ai_model_callback(client, query):
             await query.answer("Automatic free routing selected.")
             await _show_free_models(query.message)
             return
-        if data.startswith("aimodel:set:"):
-            model_id = data[len("aimodel:set:"):]
-            model = await ai_set_model(query.message.chat.id, model_id)
+        if data.startswith("aimodel:pick:"):
+            models = await ai_list_free_models()
+            index = int(data.rsplit(":", 1)[1])
+            if index < 0 or index >= len(models):
+                await query.answer("Catalog changed. Refresh the list.", show_alert=True)
+                return
+            model = await ai_set_model(query.message.chat.id, models[index]["id"])
             await query.answer("Selected: " + model["name"][:150])
             await _show_free_models(query.message)
             return
