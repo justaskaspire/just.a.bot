@@ -35,7 +35,7 @@ TIMEOUT = aiohttp.ClientTimeout(total=90, connect=15)
 MAX_HISTORY_MESSAGES = 6
 MAX_OUTPUT_TOKENS = int(os.getenv("AI_MAX_OUTPUT_TOKENS", "900"))
 MAX_INPUT_CHARS = int(os.getenv("AI_MAX_INPUT_CHARS", "12000"))
-PROVIDER_NAMES = ("groq", "gemini", "cloudflare", "sambanova", "openrouter")
+PROVIDER_NAMES = ("groq", "gemini", "cloudflare", "sambanova", "openrouter", "cohere")
 _HISTORY, _PREFERENCES, _STATS, _COOLDOWNS = {}, {}, {}, {}
 _SEMAPHORE = asyncio.Semaphore(2)
 
@@ -59,11 +59,13 @@ def _provider_configs():
                       "model": _env("SAMBANOVA_MODEL", "Meta-Llama-3.3-70B-Instruct"), "kind": "openai"},
         "openrouter": {"key": _env("OPENROUTER_API_KEY"), "url": "https://openrouter.ai/api/v1/chat/completions",
                        "model": _env("OPENROUTER_MODEL", "openrouter/free"), "kind": "openai"},
+        "cohere": {"key": _env("COHERE_API_KEY"), "url": "https://api.cohere.com/v2/chat",
+                   "model": _env("COHERE_MODEL", "command-a-plus-05-2026"), "kind": "cohere"},
     }
 
 
 def _order():
-    raw = _env("AI_PROVIDER_ORDER", "groq,gemini,cloudflare,sambanova,openrouter")
+    raw = _env("AI_PROVIDER_ORDER", "groq,gemini,cloudflare,sambanova,openrouter,cohere")
     return [p.strip().lower() for p in raw.split(",") if p.strip() in PROVIDER_NAMES]
 
 
@@ -131,6 +133,29 @@ class ProviderError(Exception):
 
 
 async def _call_provider(session, name, cfg, messages):
+    if cfg["kind"] == "cohere":
+        payload = {
+            "model": cfg["model"],
+            "messages": messages,
+            "max_tokens": MAX_OUTPUT_TOKENS,
+            "stream": False,
+        }
+        async with session.post(cfg["url"], headers=_headers(name, cfg["key"]), json=payload) as response:
+            data = await response.json(content_type=None)
+            if response.status >= 400:
+                detail = data.get("message") or data.get("error") or "Cohere request failed"
+                if isinstance(detail, dict):
+                    detail = detail.get("message") or str(detail)
+                raise ProviderError(response.status, str(detail)[:300], response.headers)
+            content = ((data.get("message") or {}).get("content") or [])
+            answer = "".join(
+                item.get("text", "") for item in content
+                if isinstance(item, dict) and item.get("type") == "text"
+            ).strip()
+            if not answer:
+                raise ProviderError(502, "Cohere returned an empty response", response.headers)
+            return answer, data.get("usage") or {}
+
     if cfg["kind"] == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent?key={cfg['key']}"
         async with session.post(url, json=_gemini_payload(messages)) as response:
