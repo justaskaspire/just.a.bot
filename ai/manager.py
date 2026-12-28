@@ -154,7 +154,7 @@ async def _call_provider(session, name, cfg, messages):
             ).strip()
             if not answer:
                 raise ProviderError(502, "Cohere returned an empty response", response.headers)
-            return answer, data.get("usage") or {}
+            return answer, data.get("usage") or {}, data.get("model") or cfg["model"], data.get("model") or cfg["model"]
 
     if cfg["kind"] == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent?key={cfg['key']}"
@@ -168,7 +168,7 @@ async def _call_provider(session, name, cfg, messages):
             answer = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
             if not answer:
                 raise ProviderError(502, "Gemini returned an empty response", response.headers)
-            return answer, data.get("usageMetadata") or {}
+            return answer, data.get("usageMetadata") or {}, cfg["model"]
     payload = {"model": cfg["model"], "messages": messages,
                "max_tokens": MAX_OUTPUT_TOKENS, "stream": False}
     async with session.post(cfg["url"], headers=_headers(name, cfg["key"]), json=payload) as response:
@@ -225,14 +225,14 @@ async def generate(chat_id, prompt):
                 stat["requests"] += 1
                 attempted.append(name)
                 try:
-                    answer, usage = await _call_provider(session, name, cfg, messages)
+                    answer, usage, actual_model = await _call_provider(session, name, cfg, messages)
                     stat["success"] += 1
                     stat["last_error"] = ""
                     _HISTORY[str(chat_id)] = (history + [
                         {"role": "user", "content": prompt},
                         {"role": "assistant", "content": answer},
                     ])[-MAX_HISTORY_MESSAGES:]
-                    return {"text": answer, "provider": name, "model": cfg["model"],
+                    return {"text": answer, "provider": name, "model": actual_model,
                             "usage": usage, "attempted": attempted}
                 except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
                     stat["errors"] += 1
