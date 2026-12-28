@@ -163,25 +163,70 @@ async def list_openrouter_free_models():
     return models
 
 
-async def set_model(chat_id, model_id):
+async def list_cohere_chat_models():
+    """Return current, non-deprecated Cohere models compatible with chat."""
+    key = _provider_configs()["cohere"]["key"]
+    if not key:
+        raise ValueError("Cohere is not configured. Add COHERE_API_KEY first.")
+    headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+    url = "https://api.cohere.com/v1/models?endpoint=chat&page_size=1000"
+    models = []
+    page_token = None
+    async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
+        while True:
+            page_url = url + (f"&page_token={page_token}" if page_token else "")
+            async with session.get(page_url, headers=headers) as response:
+                data = await response.json(content_type=None)
+                if response.status >= 400:
+                    detail, _ = _provider_error_detail(data, "Cohere model catalog request failed")
+                    raise RuntimeError(f"Cohere catalog HTTP {response.status}: {detail}")
+            for item in data.get("models") or []:
+                name = str(item.get("name") or "").strip()
+                if not name or item.get("is_deprecated"):
+                    continue
+                endpoints = item.get("endpoints") or []
+                if "chat" not in endpoints:
+                    continue
+                models.append({
+                    "id": name,
+                    "name": name,
+                    "context": item.get("context_length"),
+                    "description": "Cohere chat model. API catalog does not disclose per-request pricing.",
+                })
+            page_token = data.get("next_page_token")
+            if not page_token:
+                break
+    models.sort(key=lambda item: item["name"].lower())
+    return models
+
+
+async def set_model(chat_id, model_id, provider="openrouter"):
+    provider = (provider or "openrouter").strip().lower()
     model_id = (model_id or "").strip()
-    if model_id == "auto":
+    if provider not in ("openrouter", "cohere"):
+        raise ValueError("Model selection supports openrouter or cohere.")
+    if model_id.lower() == "auto":
+        if provider != "openrouter":
+            raise ValueError("Automatic free routing is available for OpenRouter only.")
         model_id = "openrouter/free"
     if not model_id:
         (_SETTINGS.get("models") or {}).pop(str(chat_id), None)
         _save_settings()
         return None
-    if not model_id.endswith(":free") and model_id != "openrouter/free":
-        raise ValueError("Only verified free OpenRouter models are allowed.")
-    if not _provider_configs()["openrouter"]["key"]:
-        raise ValueError("OpenRouter is not configured. Add OPENROUTER_API_KEY first.")
-    models = await list_openrouter_free_models()
+    if provider == "openrouter":
+        if not model_id.endswith(":free") and model_id != "openrouter/free":
+            raise ValueError("Only verified free OpenRouter models are allowed.")
+        if not _provider_configs()["openrouter"]["key"]:
+            raise ValueError("OpenRouter is not configured. Add OPENROUTER_API_KEY first.")
+        models = await list_openrouter_free_models()
+    else:
+        models = await list_cohere_chat_models()
     match = next((item for item in models if item["id"] == model_id), None)
     if not match:
-        raise ValueError("This model is not currently listed as free. Refresh the model list.")
-    _SETTINGS.setdefault("models", {}).setdefault(str(chat_id), {})["openrouter"] = model_id
-    _SETTINGS.setdefault("providers", {})[str(chat_id)] = "openrouter"
-    _PREFERENCES[str(chat_id)] = "openrouter"
+        raise ValueError(f"This model is not currently available in the {provider.title()} chat catalog. Refresh the model list.")
+    _SETTINGS.setdefault("models", {}).setdefault(str(chat_id), {})[provider] = model_id
+    _SETTINGS.setdefault("providers", {})[str(chat_id)] = provider
+    _PREFERENCES[str(chat_id)] = provider
     _save_settings()
     return match
 
