@@ -274,8 +274,10 @@ def status_text(chat_id=None):
             ])
         elif stat["last_error"]:
             lines.append(f"  Last error: {stat['last_error'][:180]}")
-    current_model = selected_model(chat_id) if chat_id is not None else None
+    current_model = selected_model(chat_id, "openrouter") if chat_id is not None else None
+    current_cohere_model = selected_model(chat_id, "cohere") if chat_id is not None else None
     lines.extend([f"OpenRouter model: <b>{current_model or cfgs['openrouter']['model']}</b>",
+                  f"Cohere model: <b>{current_cohere_model or cfgs['cohere']['model']}</b>",
                   "", f"Conversation chats in RAM: {len(_HISTORY)}",
                   f"History: last {MAX_HISTORY_MESSAGES} messages per chat",
                   "Switch: <code>.ai use groq</code> · <code>.ai use gemini</code> · <code>.ai use auto</code>"])
