@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import mimetypes
 import os
 import re
@@ -42,6 +43,7 @@ SYSTEM_PROMPT = (
 )
 MAX_TELEGRAM_TEXT = 3900
 MAX_MEDIA_BYTES = 14 * 1024 * 1024
+_MODEL_PICK_IDS = {}
 
 SUPPORTED_MIME_PREFIXES = ("image/", "audio/", "video/")
 SUPPORTED_DOCUMENT_MIMES = {
@@ -69,8 +71,9 @@ async def _show_free_models(message, page=0):
         label = item["name"][:28]
         if model_id == current:
             label = "✓ " + label[:26]
-        absolute_index = page * page_size + len(rows)
-        rows.append([InlineKeyboardButton(label, callback_data=f"aimodel:pick:{absolute_index}")])
+        token = hashlib.sha1(model_id.encode("utf-8")).hexdigest()[:12]
+        _MODEL_PICK_IDS[token] = model_id
+        rows.append([InlineKeyboardButton(label, callback_data=f"aimodel:pick:{token}")])
     navigation = []
     if page > 0:
         navigation.append(InlineKeyboardButton("‹ Previous", callback_data=f"aimodel:page:{page - 1}"))
@@ -108,12 +111,12 @@ async def ai_model_callback(client, query):
             await _show_free_models(query.message)
             return
         if data.startswith("aimodel:pick:"):
-            models = await ai_list_free_models()
-            index = int(data.rsplit(":", 1)[1])
-            if index < 0 or index >= len(models):
-                await query.answer("Catalog changed. Refresh the list.", show_alert=True)
+            token = data.rsplit(":", 1)[1]
+            model_id = _MODEL_PICK_IDS.get(token)
+            if not model_id:
+                await query.answer("This menu expired. Open .ai models again.", show_alert=True)
                 return
-            model = await ai_set_model(query.message.chat.id, models[index]["id"])
+            model = await ai_set_model(query.message.chat.id, model_id)
             await query.answer("Selected: " + model["name"][:150])
             await _show_free_models(query.message)
             return
