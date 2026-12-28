@@ -169,13 +169,15 @@ async def list_cohere_chat_models():
     if not key:
         raise ValueError("Cohere is not configured. Add COHERE_API_KEY first.")
     headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
-    url = "https://api.cohere.com/v1/models?endpoint=chat&page_size=1000"
+    url = "https://api.cohere.com/v1/models"
     models = []
     page_token = None
     async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
         while True:
-            page_url = url + (f"&page_token={page_token}" if page_token else "")
-            async with session.get(page_url, headers=headers) as response:
+            params = {"endpoint": "chat", "page_size": 1000}
+            if page_token:
+                params["page_token"] = page_token
+            async with session.get(url, headers=headers, params=params) as response:
                 data = await response.json(content_type=None)
                 if response.status >= 400:
                     detail, _ = _provider_error_detail(data, "Cohere model catalog request failed")
