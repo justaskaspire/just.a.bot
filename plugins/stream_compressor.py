@@ -17,6 +17,35 @@ from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
 from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
+
+
+async def _make_thumbnail(ffmpeg: str, video_path: Path, thumb_path: Path, duration: float = 0) -> bool:
+    """Create a Telegram-compatible JPEG thumbnail. Failure is non-fatal."""
+    timestamp = max(0.5, duration * 0.1) if duration > 0 else 1.0
+    proc = await asyncio.create_subprocess_exec(
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-ss", str(timestamp), "-i", str(video_path),
+        "-frames:v", "1", "-vf",
+        "scale=320:320:force_original_aspect_ratio=decrease",
+        "-q:v", "5", str(thumb_path),
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        await asyncio.wait_for(proc.wait(), timeout=30)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return False
+    return proc.returncode == 0 and thumb_path.exists() and 0 < thumb_path.stat().st_size <= 200 * 1024
+
+
+def _format_duration(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 RESERVE_BYTES = 150 * 1024 * 1024
@@ -249,10 +278,14 @@ async def cmd_streamcompress(client, msg: Message):
             return
         set_phase(user_id, "uploading")
         await safe_edit(status, f"⬆️ Uploading result...\nStreamed: {fmt_bytes(downloaded)}\nOutput: {fmt_bytes(output_size)}")
+        thumb_path = work_dir / "thumbnail.jpg"
+        has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
         sent = await client.send_video(
             dest, str(output_path),
+            thumb=str(thumb_path) if has_thumb else None,
             caption=(f"✅ **Streaming compression complete**\nInput: `{fmt_bytes(downloaded)}`"
                      f"\nOutput: `{fmt_bytes(output_size)}`"
+                     f"\nDuration: `{_format_duration(duration)}`"
                      f"\nVideo: `{encoder} · CRF {crf} · Medium`"
                      "\nAudio: `AAC 48 kbps` · FPS: `Original`"),
             supports_streaming=True, progress=progress_cb,
