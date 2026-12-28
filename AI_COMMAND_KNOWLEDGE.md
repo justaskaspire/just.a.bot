@@ -72,6 +72,13 @@ Reply to a video with `.compress`.
 - Requires FFmpeg and FFprobe, sufficient temporary disk space, and a supported video.
 - This command is managed as a job and can be cancelled with `.cancel`.
 
+### `.streamcompress`
+Reply to a video with `.streamcompress` to feed Telegram media directly into FFmpeg instead of first downloading the complete source file.
+- Uses the same H.265 CRF 27, medium, aspect-ratio-safe 480p, original-FPS, AAC 48 kbps profile as `.compress`; falls back to H.264 CRF 26 if libx265 is unavailable.
+- If the stream cannot be decoded from a non-seekable input, it attempts a temporary-file fallback only when enough disk space is available.
+- Does not upload the re-encoded file if it is not smaller than the streamed source.
+- Requires FFmpeg, sufficient temporary disk space, and a supported video. The command is managed as a job and can be cancelled with `.cancel`.
+
 ### `.split <minutes>`
 Reply to a video with a clip duration in minutes.
 - Valid range: 1–120 minutes per clip.
