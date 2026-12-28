@@ -23,7 +23,6 @@ P = Config.CMD_PREFIX
 TEMP = Path("temp")
 TEMP.mkdir(exist_ok=True)
 
-ALLOWED_COUNTS = {1, 5, 10, 15, 20}
 VIDEO_EXTENSIONS = {
     ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi",
     ".mpeg", ".mpg", ".ts", ".3gp",
@@ -90,22 +89,22 @@ async def cmd_screenshot(client, msg: Message):
     custom_time = None
     if len(args) > 2:
         await msg.edit(
-            f"Usage: reply to a video with `{P}screenshot [1|5|10|15|20]` "
-            f"or `{P}screenshot HH:MM:SS`."
+            f"Usage: reply to a video with `{P}screenshot <count>` "
+            f"or `{P}screenshot HH:MM:SS`. Any positive count is accepted."
         )
         return
     if len(args) == 2:
         if args[1].isdigit():
             count = int(args[1])
-            if count not in ALLOWED_COUNTS:
-                await msg.edit("Choose 1, 5, 10, 15, or 20 screenshots.")
+            if count < 1:
+                await msg.edit("Screenshot count must be at least 1.")
                 return
         else:
             custom_time = _parse_timestamp(args[1])
             if custom_time is None:
                 await msg.edit(
                     f"Invalid timestamp. Use `{P}screenshot 00:00:15` "
-                    "or choose 5, 10, 15, or 20 screenshots."
+                    "or enter any positive screenshot count."
                 )
                 return
 
@@ -154,7 +153,7 @@ async def cmd_screenshot(client, msg: Message):
 
     # The original video and generated JPEGs coexist until upload completes.
     free_disk = psutil.disk_usage(str(TEMP)).free
-    required = (size + 20 * 1024 * 1024) if size else 50 * 1024 * 1024
+    # No fixed screenshot-count cap. Reserve an estimated 512 KiB per frame\n    # so large requests fail early when available disk space is insufficient.\n    frame_reserve = count * 512 * 1024 if custom_time is None else 512 * 1024\n    required = (size if size else 30 * 1024 * 1024) + max(\n        20 * 1024 * 1024, frame_reserve\n    )
     if free_disk < required:
         shutil.rmtree(work_dir, ignore_errors=True)
         await msg.edit("❌ Not enough free disk space to process this video safely.")
