@@ -61,6 +61,7 @@ async def _show_free_models(message, page=0):
     if not models:
         await message.edit("No free text chat models are currently listed by OpenRouter.")
         return
+    _MODEL_PICK_IDS.clear()
     page_size = 8
     page_count = max(1, (len(models) + page_size - 1) // page_size)
     page = max(0, min(page, page_count - 1))
