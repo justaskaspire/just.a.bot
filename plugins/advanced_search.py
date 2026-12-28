@@ -1,6 +1,6 @@
-"""Advanced Telegram search with bounded server-side search and opt-in local indexing.
+"""Advanced Telegram search with bounded server-side search and optional local-index lookup.
 
-Local message content is stored only for chats explicitly indexed with .index.
+Existing local-index data is read-only from this command.
 """
 import asyncio
 import re
@@ -256,16 +256,15 @@ def _indexed_render(row):
     return "\n".join(lines)
 
 
-@app.on_message(filters.me & filters.command(["search", "find"], prefixes=P))
+@app.on_message(filters.me & filters.command("find", prefixes=P))
 async def cmd_search(client, msg: Message):
     raw = (msg.text or "").split(None, 1)
     if len(raw) < 2:
         await msg.edit(
             f"<b>Advanced Search</b>\n"
-            f"<code>{P}search words in:@chat from:@user after:2026-01-01</code>\n"
-            f"<code>{P}search type:video tutorial</code>\n"
-            "Global search checks up to 50 recent dialogs per request. "
-            "Use .index to opt in to local history indexing."
+            f"<code>{P}find words in:@chat from:@user after:2026-01-01</code>\n"
+            f"<code>{P}find type:video tutorial</code>\n"
+            "Search Telegram messages with optional filters."
         )
         return
     try:
@@ -359,7 +358,7 @@ async def cmd_search(client, msg: Message):
             title += f"\n<i>Global scan: up to {GLOBAL_DIALOG_LIMIT} recent dialogs</i>"
         title += "\n\n"
         next_query = re.sub(r"(?<!\S)page:\d+(?!\S)", "", raw[1]).strip()
-        footer = f"\n\nUse <code>{P}search page:{page + 1} {escape(next_query)}</code> for next page."
+        footer = f"\n\nUse <code>{P}find page:{page + 1} {escape(next_query)}</code> for next page."
         await msg.edit(title + "\n\n".join(blocks) + footer,
                        link_preview_options=types.LinkPreviewOptions(is_disabled=True))
     except ValueError as exc:
@@ -369,188 +368,3 @@ async def cmd_search(client, msg: Message):
     except Exception as exc:
         await msg.edit(f"❌ Search failed ({type(exc).__name__}): {escape(str(exc)[:180])}")
 
-
-@app.on_message(filters.me & filters.command(["media", "links", "files"], prefixes=P))
-async def cmd_media_search(client, msg: Message):
-    command = (msg.command[0] if getattr(msg, "command", None) else "").lower()
-    mapping = {"links": "url", "files": "document", "media": None}
-    raw = (msg.text or "").split(None, 1)
-    kind = mapping.get(command)
-    if command == "media" and len(raw) > 1:
-        kind = raw[1].strip().lower()
-    if not kind:
-        await msg.edit(f"Usage: <code>{P}media video</code> · <code>{P}links</code> · <code>{P}files</code>")
-        return
-    enum_name = MEDIA_FILTERS.get(kind)
-    enum_value = getattr(enums.MessagesFilter, enum_name, None) if enum_name else None
-    if enum_value is None:
-        await msg.edit("Unsupported media type for this Pyrogram version.")
-        return
-    try:
-        await msg.edit("🔎 Searching recent dialogs…")
-        results = []
-        async for dialog in client.get_dialogs(limit=GLOBAL_DIALOG_LIMIT):
-            try:
-                results.extend(await _search_chat(client, dialog.chat.id, "", enum_value, None, None, None, 3))
-            except FloodWait:
-                raise
-            except (RPCError, ValueError, TypeError):
-                continue
-            if len(results) >= PAGE_SIZE:
-                break
-            await asyncio.sleep(0.08)
-        if not results:
-            await msg.edit("No matching media found in the scanned dialogs.")
-            return
-        await msg.edit("<b>MEDIA SEARCH</b>\n\n" + "\n\n".join(_format_result(x) for x in results[:PAGE_SIZE]),
-                       link_preview_options=types.LinkPreviewOptions(is_disabled=True))
-    except Exception as exc:
-        await msg.edit(f"❌ Media search failed: {escape(str(exc)[:200])}")
-
-
-@app.on_message(filters.me & filters.command("index", prefixes=P))
-async def cmd_index(client, msg: Message):
-    parts = (msg.text or "").split()
-    action = parts[1].lower() if len(parts) > 1 else "help"
-    if action == "status":
-        db = _connect()
-        try:
-            chats = db.execute("SELECT COUNT(*) FROM indexed_chats").fetchone()[0]
-            messages = db.execute("SELECT COUNT(*) FROM indexed_messages").fetchone()[0]
-            size = DB_PATH.stat().st_size if DB_PATH.exists() else 0
-        finally:
-            db.close()
-        await msg.edit(
-            f"<b>LOCAL SEARCH INDEX</b>\nChats: {chats}\nMessages: {messages}\n"
-            f"Database: {size / 1024:.1f} KB\nIndexing is on-demand only."
-        )
-        return
-    if action == "list":
-        db = _connect()
-        try:
-            rows = db.execute("SELECT chat_id, chat_title, indexed_count FROM indexed_chats ORDER BY chat_title").fetchall()
-        finally:
-            db.close()
-        if not rows:
-            await msg.edit("No chats are indexed.")
-            return
-        await msg.edit("<b>INDEXED CHATS</b>\n" + "\n".join(
-            f"• {escape(row['chat_title'] or 'Chat')} · <code>{row['chat_id']}</code> · {row['indexed_count']} messages"
-            for row in rows[:40]
-        ))
-        return
-    if action == "clear":
-        db = _connect()
-        try:
-            db.execute("DELETE FROM indexed_messages")
-            db.execute("DELETE FROM indexed_chats")
-            db.commit()
-            db.execute("VACUUM")
-        finally:
-            db.close()
-        await msg.edit("🧹 Local search index cleared. Telegram messages were not changed.")
-        return
-    if action in {"remove", "delete"}:
-        if len(parts) < 3:
-            await msg.edit(f"Usage: <code>{P}index remove @chat</code>")
-            return
-        try:
-            target = "me" if parts[2].lower() in {"saved", "saved_messages", "me", "self"} else parts[2]
-            chat = await client.get_chat(target)
-            db = _connect()
-            try:
-                db.execute("DELETE FROM indexed_messages WHERE chat_id=?", (chat.id,))
-                db.execute("DELETE FROM indexed_chats WHERE chat_id=?", (chat.id,))
-                db.commit()
-            finally:
-                db.close()
-            await msg.edit(f"Removed local index for <b>{escape(chat.title or chat.first_name or str(chat.id))}</b>.")
-        except Exception as exc:
-            await msg.edit(f"❌ Could not remove chat index: {escape(str(exc)[:180])}")
-        return
-    if action != "help" and len(parts) >= 2:
-        target = parts[1]
-        if target.lower() in {"saved", "saved_messages", "me", "self"}:
-            target = "me"
-        try:
-            limit = int(parts[2]) if len(parts) > 2 else INDEX_DEFAULT_LIMIT
-            if not 1 <= limit <= INDEX_MAX_LIMIT:
-                raise ValueError
-        except ValueError:
-            await msg.edit(f"Index limit must be between 1 and {INDEX_MAX_LIMIT}.")
-            return
-        try:
-            chat = await client.get_chat(target)
-            await msg.edit(f"📚 Indexing up to {limit} recent messages from <b>{escape(chat.title or str(chat.id))}</b>…")
-            db = _connect()
-            count = 0
-            try:
-                async for item in client.get_chat_history(chat.id, limit=limit):
-                    if _store_message(db, item):
-                        count += 1
-                    if count and count % 200 == 0:
-                        db.commit()
-                db.execute(
-                    """INSERT INTO indexed_chats(chat_id, chat_title, indexed_count, updated_at)
-                       VALUES (?, ?, ?, ?)
-                       ON CONFLICT(chat_id) DO UPDATE SET
-                         chat_title=excluded.chat_title,
-                         indexed_count=(SELECT COUNT(*) FROM indexed_messages WHERE chat_id=excluded.chat_id),
-                         updated_at=excluded.updated_at""",
-                    (chat.id, chat.title or chat.first_name or str(chat.id), count,
-                     datetime.now(timezone.utc).isoformat())
-                )
-                db.commit()
-                total = db.execute("SELECT COUNT(*) FROM indexed_messages WHERE chat_id=?", (chat.id,)).fetchone()[0]
-            finally:
-                db.close()
-            await msg.edit(
-                f"✅ Indexed <b>{escape(chat.title or str(chat.id))}</b>\n"
-                f"New/updated messages processed: {count}\nTotal stored: {total}\n"
-                "Use .index status to inspect local storage."
-            )
-        except RPCError as exc:
-            await msg.edit(f"❌ Telegram could not index that chat: {escape(str(exc)[:200])}")
-        except Exception as exc:
-            await msg.edit(f"❌ Indexing failed ({type(exc).__name__}): {escape(str(exc)[:180])}")
-        return
-    await msg.edit(
-        "<b>ON-DEMAND INDEXING</b>\n"
-        f"<code>{P}index @channel [limit]</code> — index up to 5,000 recent messages\n"
-        f"<code>{P}index status</code> — database statistics\n"
-        f"<code>{P}index list</code> — indexed chats\n"
-        f"<code>{P}index remove @channel</code> — remove one chat's stored messages\n"
-        f"<code>{P}index clear</code> — clear the entire local index\n\n"
-        "Nothing is indexed until you explicitly run .index."
-    )
-
-
-@app.on_message(filters.me & filters.command("duplicates", prefixes=P))
-async def cmd_duplicates(client, msg: Message):
-    parts = (msg.text or "").split()
-    if len(parts) < 2:
-        await msg.edit(f"Usage: <code>{P}duplicates @chat</code> (checks the local index only).")
-        return
-    try:
-        chat = await client.get_chat(parts[1])
-        db = _connect()
-        try:
-            rows = db.execute(
-                """SELECT body, COUNT(*) AS copies, GROUP_CONCAT(message_id) AS ids
-                   FROM indexed_messages WHERE chat_id=? AND body!=''
-                   GROUP BY body HAVING COUNT(*) > 1
-                   ORDER BY copies DESC LIMIT 15""",
-                (chat.id,)
-            ).fetchall()
-        finally:
-            db.close()
-        if not rows:
-            await msg.edit("No duplicate text messages found in that chat's local index.")
-            return
-        output = ["<b>DUPLICATE MESSAGES (LOCAL INDEX)</b>"]
-        for row in rows:
-            sample = (row["body"] or "").replace("\n", " ")
-            output.append(f"• {escape(sample[:100])}\nCopies: {row['copies']} · IDs: <code>{escape(row['ids'] or '')}</code>")
-        await msg.edit("\n\n".join(output))
-    except Exception as exc:
-        await msg.edit(f"❌ Duplicate search failed: {escape(str(exc)[:180])}")
