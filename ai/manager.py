@@ -154,7 +154,7 @@ async def _call_provider(session, name, cfg, messages):
             ).strip()
             if not answer:
                 raise ProviderError(502, "Cohere returned an empty response", response.headers)
-            return answer, data.get("usage") or {}, data.get("model") or cfg["model"], data.get("model") or cfg["model"]
+            return answer, data.get("usage") or {}, data.get("model") or cfg["model"]
 
     if cfg["kind"] == "gemini":
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent?key={cfg['key']}"
@@ -182,7 +182,7 @@ async def _call_provider(session, name, cfg, messages):
         answer = ((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
         if not answer:
             raise ProviderError(502, "Provider returned an empty response", response.headers)
-        return answer, data.get("usage") or {}
+        return answer, data.get("usage") or {}, data.get("model") or cfg["model"]
 
 
 def _cooldown_seconds(exc):
