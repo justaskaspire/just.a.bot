@@ -72,10 +72,11 @@ Supported adapters:
 - Cloudflare Workers AI (OpenAI-compatible endpoint)
 - SambaNova (OpenAI-compatible endpoint)
 - OpenRouter (OpenAI-compatible endpoint)
+- Cohere (native Chat API v2)
 
-Set only the API keys you have in the hosting environment. For Cloudflare, both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are required. Models and provider order are configurable in `.env`; see `.env.example`.
+Set only the API keys you have in the hosting environment. For Cloudflare, both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are required. Models and provider order are configurable in `.env`; see `.env.example`. Cohere uses `COHERE_API_KEY` and `COHERE_MODEL`.
 
-Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters. Use `.ai providers` for the provider list, `.ai use groq` or `.ai use gemini` to pin this chat to one provider, and `.ai use auto` to restore automatic fallback. Manual mode does not fall back to another provider.
+Conversation history is isolated by Telegram chat, keeps the last six messages in RAM, and is cleared when the process restarts. Use `.ai reset` to clear the current chat's history and `.ai status` to inspect configured providers and in-memory health counters. Use `.ai providers` for the provider list, `.ai use groq`, `.ai use gemini` or `.ai use cohere` to pin this chat to one provider, and `.ai use auto` to restore automatic fallback. Manual mode does not fall back to another provider.
 
 The existing Gemini media-analysis path and Gemini web-search and URL-context tools are retained. Those advanced tools still require `GEMINI_API_KEY`. Media requests are not yet routed through provider fallback. The `.ai` system prompt loads the repository-maintained `AI_COMMAND_KNOWLEDGE.md` reference so every configured provider can explain the implemented commands, their syntax, requirements, limitations and examples. `.ai` is documentation and troubleshooting only: command execution/tool dispatch is disabled.
 
