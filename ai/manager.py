@@ -152,13 +152,22 @@ async def list_openrouter_free_models():
             "context": item.get("context_length"),
             "description": str(item.get("description") or "")[:180],
         })
+    if not any(item["id"] == "openrouter/free" for item in models):
+        models.insert(0, {
+            "id": "openrouter/free",
+            "name": "OpenRouter Free Models Router",
+            "context": None,
+            "description": "Routes each request to an available free model.",
+        })
     models.sort(key=lambda item: (item["id"] != "openrouter/free", item["name"].lower()))
     return models
 
 
 async def set_model(chat_id, model_id):
     model_id = (model_id or "").strip()
-    if not model_id or model_id == "auto":
+    if model_id == "auto":
+        model_id = "openrouter/free"
+    if not model_id:
         (_SETTINGS.get("models") or {}).pop(str(chat_id), None)
         _save_settings()
         return None
@@ -168,7 +177,11 @@ async def set_model(chat_id, model_id):
     match = next((item for item in models if item["id"] == model_id), None)
     if not match:
         raise ValueError("This model is not currently listed as free. Refresh the model list.")
+    if not _provider_configs()["openrouter"]["key"]:
+        raise ValueError("OpenRouter is not configured. Add OPENROUTER_API_KEY first.")
     _SETTINGS.setdefault("models", {}).setdefault(str(chat_id), {})["openrouter"] = model_id
+    _SETTINGS.setdefault("providers", {})[str(chat_id)] = "openrouter"
+    _PREFERENCES[str(chat_id)] = "openrouter"
     _save_settings()
     return match
 
