@@ -173,12 +173,12 @@ async def set_model(chat_id, model_id):
         return None
     if not model_id.endswith(":free") and model_id != "openrouter/free":
         raise ValueError("Only verified free OpenRouter models are allowed.")
+    if not _provider_configs()["openrouter"]["key"]:
+        raise ValueError("OpenRouter is not configured. Add OPENROUTER_API_KEY first.")
     models = await list_openrouter_free_models()
     match = next((item for item in models if item["id"] == model_id), None)
     if not match:
         raise ValueError("This model is not currently listed as free. Refresh the model list.")
-    if not _provider_configs()["openrouter"]["key"]:
-        raise ValueError("OpenRouter is not configured. Add OPENROUTER_API_KEY first.")
     _SETTINGS.setdefault("models", {}).setdefault(str(chat_id), {})["openrouter"] = model_id
     _SETTINGS.setdefault("providers", {})[str(chat_id)] = "openrouter"
     _PREFERENCES[str(chat_id)] = "openrouter"
