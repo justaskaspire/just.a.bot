@@ -189,7 +189,7 @@ AI chat and assistant knowledge.
 Shows the user-facing command list and bot version.
 
 The current help text lists these command names:
-`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `jobs`, `pausejobs`, `startjobs`, `clearjobs`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `ping`, `status`, `id`, `del`, `cancel`.
+`dl`, `get`, `batch`, `ren`, `renfull`, `info`, `size`, `ffprobe`, `compress`, `jobs`, `pausejobs`, `startjobs`, `clearjobs`, `canceljob`, `cut`, `split`, `screenshot`, `extractaudio`, `storage`, `clear_storage`, `ai`, `translate`, `tts`, `find`, `ping`, `status`, `id`, `del`, `cancel`.
 No legacy command aliases remain.
 
 ## Accuracy rules for JustaBot AI
@@ -210,4 +210,4 @@ Searches Telegram messages in recent dialogs or one selected chat. This is the o
 - Examples: `.find project update`, `.find in:@channel project`, `.find from:@username after:2026-01-01 report`, `.find type:video tutorial`.
 - Global search checks up to 50 recent dialogs. Results are bounded, not a complete archive-wide search.
 - Existing local-index records can supplement live results. The .find command does not create or manage the local index.
-- Do not document or suggest separate .search, .media, .links, .files, .index, or .duplicates commands. Those command handlers have been removed from the advanced-search module.
+- `.find` is the only advanced-search command. Do not suggest other advanced-search commands.
