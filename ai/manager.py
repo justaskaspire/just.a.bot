@@ -1,6 +1,8 @@
 """Lightweight multi-provider AI manager for just.a.bot."""
 import asyncio
+import json
 import os
+import tempfile
 import time
 import aiohttp
 
@@ -37,6 +39,40 @@ MAX_OUTPUT_TOKENS = int(os.getenv("AI_MAX_OUTPUT_TOKENS", "900"))
 MAX_INPUT_CHARS = int(os.getenv("AI_MAX_INPUT_CHARS", "12000"))
 PROVIDER_NAMES = ("groq", "gemini", "cloudflare", "sambanova", "openrouter", "cohere")
 _HISTORY, _PREFERENCES, _STATS, _COOLDOWNS = {}, {}, {}, {}
+_SETTINGS_PATH = os.getenv("AI_SETTINGS_FILE", "data/ai_settings.json")
+_SETTINGS = {"providers": {}, "models": {}}
+
+
+def _load_settings():
+    try:
+        with open(_SETTINGS_PATH, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if isinstance(data, dict):
+            _SETTINGS.update({key: data.get(key, {}) for key in ("providers", "models")})
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _save_settings():
+    directory = os.path.dirname(os.path.abspath(_SETTINGS_PATH))
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".ai-settings-", dir=directory, text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(_SETTINGS, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.chmod(temporary, 0o600)
+        except OSError:
+            pass
+        os.replace(temporary, _SETTINGS_PATH)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+_load_settings()
 _SEMAPHORE = asyncio.Semaphore(2)
 
 
@@ -80,10 +116,69 @@ def reset_history(chat_id):
     _HISTORY.pop(str(chat_id), None)
 
 
+def selected_model(chat_id, provider="openrouter"):
+    return (_SETTINGS.get("models") or {}).get(str(chat_id), {}).get(provider)
+
+
+async def list_openrouter_free_models():
+    """Return every currently listed, zero-priced OpenRouter chat model."""
+    key = _provider_configs()["openrouter"]["key"]
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    url = ("https://openrouter.ai/api/v1/models"
+           "?output_modalities=text&endpoints=%2Fapi%2Fv1%2Fchat%2Fcompletions&limit=1000")
+    async with aiohttp.ClientSession(timeout=TIMEOUT) as session:
+        async with session.get(url, headers=headers) as response:
+            data = await response.json(content_type=None)
+            if response.status >= 400:
+                detail, _ = _provider_error_detail(data, "OpenRouter model catalog request failed")
+                raise RuntimeError(f"OpenRouter catalog HTTP {response.status}: {detail}")
+    models = []
+    for item in data.get("data") or []:
+        model_id = str(item.get("id") or "")
+        pricing = item.get("pricing") or {}
+        try:
+            free = float(pricing.get("prompt", -1)) == 0 and float(pricing.get("completion", -1)) == 0
+        except (TypeError, ValueError):
+            free = False
+        if not free or not (model_id.endswith(":free") or model_id == "openrouter/free"):
+            continue
+        architecture = item.get("architecture") or {}
+        outputs = architecture.get("output_modalities") or ["text"]
+        if "text" not in outputs:
+            continue
+        models.append({
+            "id": model_id,
+            "name": str(item.get("name") or model_id),
+            "context": item.get("context_length"),
+            "description": str(item.get("description") or "")[:180],
+        })
+    models.sort(key=lambda item: (item["id"] != "openrouter/free", item["name"].lower()))
+    return models
+
+
+async def set_model(chat_id, model_id):
+    model_id = (model_id or "").strip()
+    if not model_id or model_id == "auto":
+        (_SETTINGS.get("models") or {}).pop(str(chat_id), None)
+        _save_settings()
+        return None
+    if not model_id.endswith(":free") and model_id != "openrouter/free":
+        raise ValueError("Only verified free OpenRouter models are allowed.")
+    models = await list_openrouter_free_models()
+    match = next((item for item in models if item["id"] == model_id), None)
+    if not match:
+        raise ValueError("This model is not currently listed as free. Refresh the model list.")
+    _SETTINGS.setdefault("models", {}).setdefault(str(chat_id), {})["openrouter"] = model_id
+    _save_settings()
+    return match
+
+
 def set_provider(chat_id, provider):
     provider = (provider or "").strip().lower()
     if provider == "auto":
         _PREFERENCES.pop(str(chat_id), None)
+        (_SETTINGS.get("providers") or {}).pop(str(chat_id), None)
+        _save_settings()
         return "auto"
     if provider not in PROVIDER_NAMES:
         raise ValueError("Choose: auto, " + ", ".join(PROVIDER_NAMES))
@@ -91,12 +186,14 @@ def set_provider(chat_id, provider):
     if not cfg["key"] or (provider != "gemini" and not cfg["url"]):
         raise ValueError(f"{provider.title()} is not configured. Add its API credentials in hosting variables.")
     _PREFERENCES[str(chat_id)] = provider
+    _SETTINGS.setdefault("providers", {})[str(chat_id)] = provider
+    _save_settings()
     return provider
 
 
 def status_text(chat_id=None):
     cfgs = _provider_configs()
-    selected = _PREFERENCES.get(str(chat_id)) if chat_id is not None else None
+    selected = (_PREFERENCES.get(str(chat_id)) or (_SETTINGS.get("providers") or {}).get(str(chat_id))) if chat_id is not None else None
     lines = ["🤖 <b>JUST.A.BOT AI MANAGER</b>",
              f"Mode: <b>{'MANUAL · ' + selected.title() if selected else 'AUTO · fallback enabled'}</b>", ""]
     for name in PROVIDER_NAMES:
@@ -119,7 +216,9 @@ def status_text(chat_id=None):
             ])
         elif stat["last_error"]:
             lines.append(f"  Last error: {stat['last_error'][:180]}")
-    lines.extend(["", f"Conversation chats in RAM: {len(_HISTORY)}",
+    current_model = selected_model(chat_id) if chat_id is not None else None
+    lines.extend([f"OpenRouter model: <b>{current_model or cfgs['openrouter']['model']}</b>",
+                  "", f"Conversation chats in RAM: {len(_HISTORY)}",
                   f"History: last {MAX_HISTORY_MESSAGES} messages per chat",
                   "Switch: <code>.ai use groq</code> · <code>.ai use gemini</code> · <code>.ai use auto</code>"])
     return "\n".join(lines)
@@ -253,11 +352,14 @@ async def generate(chat_id, prompt):
     if len(prompt) > MAX_INPUT_CHARS:
         raise ValueError(f"Message is too long (maximum {MAX_INPUT_CHARS} characters).")
     cfgs = _provider_configs()
+    chosen_model = selected_model(chat_id)
+    if chosen_model:
+        cfgs["openrouter"]["model"] = chosen_model
     history = list(_HISTORY.get(str(chat_id), []))
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(history[-MAX_HISTORY_MESSAGES:])
     messages.append({"role": "user", "content": prompt})
-    selected = _PREFERENCES.get(str(chat_id))
+    selected = _PREFERENCES.get(str(chat_id)) or (_SETTINGS.get("providers") or {}).get(str(chat_id))
     order = [selected] if selected else _order()
     configured, attempted = [], []
     async with _SEMAPHORE:
