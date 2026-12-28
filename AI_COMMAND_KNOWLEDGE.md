@@ -186,9 +186,13 @@ AI chat and assistant knowledge.
 - Reply to supported text, image, video, audio, voice, PDF, plain-text, or CSV media with `.ai` to ask the AI to analyze it. Inline media upload limit is 14 MiB.
 - `.ai reset`: clear this chat's in-memory conversation history.
 - `.ai status` or `.ai providers`: inspect configured providers and provider health.
+- `.ai models`: open the live OpenRouter free chat-model selector. It lists currently available zero-priced `:free` chat models and the OpenRouter Free Models Router, with pagination.
+- `.ai model <model_id>`: select a verified free OpenRouter model by exact ID. Use `.ai model auto` to use the OpenRouter Free Models Router.
 - `.ai use <provider>`: pin this chat to a configured provider.
 - `.ai use auto`: restore automatic provider selection/fallback.
-- Provider names supported by the manager: groq, gemini, cloudflare, sambanova, openrouter.
+- Provider names supported by the manager: groq, gemini, cloudflare, sambanova, openrouter, cohere.
+- Model selection is currently available for OpenRouter. Only catalog entries with a `:free` ID and zero prompt/completion prices are selectable. The `openrouter/free` router is also available and routes to free models only.
+- Selected provider and model preferences are saved in `data/ai_settings.json` and survive process restarts. API keys remain in hosting environment variables and are never written to this file.
 - Text conversation history is kept in RAM (last six messages per chat) and is cleared when the bot process restarts.
 - AI can explain the commands documented in this file, but it does not execute, dispatch, or trigger them.
 
