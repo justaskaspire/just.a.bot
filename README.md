@@ -14,6 +14,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 - Search Telegram messages.
 - Chat utilities, account/chat information, ping and system status.
 - Job queue, progress updates, cancellation and temporary-storage inspection.
+- Automatic deletion of temporary informational messages with restart-safe deadlines.
 - Optional automatic media copying from configured chats.
 
 AI chat, AI provider integrations, text-to-speech and message translation have been removed.
@@ -39,9 +40,18 @@ Never commit `.env`, session strings, or Telegram session files. A session strin
 - `API_ID`, `API_HASH`, `SESSION_STRING`: Telegram credentials.
 - `CMD_PREFIX`: command prefix, default `.`.
 - `MAX_DL_SIZE_GB`: maximum download size, default `4`.
+- `MESSAGE_CLEANUP_DB`: SQLite database for persistent auto-delete deadlines, default `data/message_cleanup.sqlite3`. Keep this path on persistent storage if the host replaces container filesystems.
 - `AUTO_COPY_SOURCE_CHAT_IDS`: optional comma-separated source chat IDs.
 - `AUTO_COPY_DEST_CHAT_ID`: destination chat ID for automatic copying.
 - `INSTAGRAM_COOKIES` or `INSTAGRAM_COOKIES_FILE`: optional authenticated Instagram photo access.
+
+## Auto-delete behavior
+
+Temporary informational messages keep their existing deletion delays. The scheduler stores each Telegram chat ID, message ID and deadline in SQLite. On startup, it resumes pending deadlines. If a deadline passed while the bot was offline, it deletes the message after reconnecting. Temporary media outputs are not scheduled for deletion.
+
+Telegram/network errors are retried with backoff. Messages Telegram reports as permanently unavailable are removed from the schedule.
+
+For restart safety, the SQLite file must survive the type of restart your host performs. Set `MESSAGE_CLEANUP_DB` to a mounted persistent-volume path if your host uses ephemeral container storage.
 
 ## Compression profile
 
