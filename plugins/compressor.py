@@ -119,17 +119,11 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
 def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=27):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
     return (
-        "⚙️ **Compressing video — single pass**\n"
-        f"{make_bar(progress)} **{progress:.1f}%**\n\n"
-        f"📦 Output so far: {fmt_bytes(output_size)}\n\n"
-        f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
-        f"⏳ Estimated time left: ~{fmt_eta(eta)}\n\n"
-        "🎬 Resolution: max 854×480 landscape / 480×854 portrait / 480×480 square\n"
-        "🎞 FPS: Original\n"
-        f"🎚 Encoder: {encoder} · CRF {crf} · Medium\n"
-        "🔊 Audio: AAC 48 kbps\n\n"
-        "Send `.cancel` to stop."
+        f"⚙️ Compressing · {progress:.1f}%\n"
+        f"📦 {fmt_bytes(output_size)} · ⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)}\n"
+        f"Send `{P}cancel` to stop."
     )
+
 
 
 async def _compress_single(client, msg: Message, batch_results=None, batch_dir=None):
