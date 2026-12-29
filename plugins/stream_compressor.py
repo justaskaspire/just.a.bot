@@ -14,6 +14,7 @@ from utils.jobs import jobs_job
 from utils.helpers import get_media_info, safe_filename
 from utils.cancel_state import OperationCancelled, clear, is_cancelled, set_phase, start_phase
 from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
+from utils.message_cleanup import schedule_message_delete
 from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
@@ -366,5 +367,6 @@ async def cmd_streamcompress(client, msg: Message):
             await process.wait()
         await safe_edit(status, f"❌ Streaming compression failed: `{str(exc)[:300]}`")
     finally:
+        schedule_message_delete(status, delay=3 * 60 * 60)
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
