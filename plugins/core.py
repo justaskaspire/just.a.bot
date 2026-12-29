@@ -16,6 +16,7 @@ from config import Config
 from utils.progress import fmt_bytes
 from utils.cancel_state import get_phase
 from plugins.message_info import inspect_message
+from utils.message_cleanup import schedule_message_delete
 
 START_TIME = time.time()
 P = Config.CMD_PREFIX
@@ -216,7 +217,8 @@ async def _system_report():
 async def cmd_ping(_, msg: Message):
     t0 = time.time()
     m = await msg.edit("Pong!")
-    await m.edit(f"**Pong!** {((time.time() - t0) * 1000):.1f} ms")
+    result = await m.edit(f"**Pong!** {((time.time() - t0) * 1000):.1f} ms")
+    schedule_message_delete(result)
 
 
 @app.on_message(filters.me & filters.command("id", prefixes=P))
@@ -267,7 +269,7 @@ async def cmd_info(client, msg: Message):
     deleted = "Yes" if u.is_deleted else "No"
     scam = "Yes" if getattr(u, "is_scam", False) else "No"
     fake = "Yes" if getattr(u, "is_fake", False) else "No"
-    await msg.edit(
+    result = await msg.edit(
         f"**USER INFORMATION**\n\nName: {name}\nUsername: {mention}\n"
         f"ID: {u.id}\nDC: {dc}\nPremium: {premium}\nBot: {bot_flag}\n"
         f"Deleted: {deleted}\nScam: {scam}\nFake: {fake}"
@@ -276,7 +278,8 @@ async def cmd_info(client, msg: Message):
 @app.on_message(filters.me & filters.command("status", prefixes=P))
 async def cmd_status(_, msg: Message):
     try:
-        await msg.edit(await _system_report())
+        result = await msg.edit(await _system_report())
+        schedule_message_delete(result)
     except Exception as exc:
         await msg.edit(f"❌ Could not read system statistics: {str(exc)[:250]}")
 
