@@ -121,7 +121,8 @@ def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=2
     return (
         f"⚙️ Compressing · {progress:.1f}%\n"
         f"📦 {fmt_bytes(output_size)} · ⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)}\n"
-        f"Send `{P}cancel` to stop."
+        f"Send `{P}cancel` to stop.\n"
+        f"░░░░░░░░░░ {progress:.1f}%"
     )
 
 
