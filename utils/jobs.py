@@ -87,13 +87,10 @@ def jobs_job(label):
     return decorate
 
 
-def cancel_active_and_pause():
-    """Request cancellation of only the active job and hold all waiting jobs."""
-    global _paused
+def cancel_active_job():
+    """Request cancellation of the active job without changing the waiting queue."""
     if _active is None:
         return False
-    _paused = True
-    _resume_event.clear()
     _active["cancel_requested"] = True
     request_cancel(_active["client"].me.id, create=True)
     return True
@@ -101,8 +98,8 @@ def cancel_active_and_pause():
 
 @app.on_message(filters.me & filters.command("cancel", prefixes=P))
 async def cancel_running_job(_, msg: Message):
-    if cancel_active_and_pause():
-        await edit_and_schedule(msg,"🛑 Cancellation requested for the running job. Waiting jobs are paused.")
+    if cancel_active_job():
+        await edit_and_schedule(msg,"🛑 Cancellation requested for the running job. Waiting jobs will continue afterward.")
     else:
         await edit_and_schedule(msg,"There is no running job to cancel.")
 
