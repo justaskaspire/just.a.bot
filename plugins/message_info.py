@@ -216,5 +216,6 @@ async def inspect_message(client, msg: Message):
         lines.append(f'Link: <a href="{escape(link, quote=True)}">Open message</a>')
     lines.extend(["", *_media_block(target), "", *_text_block(target)])
 
-    await msg.edit("\n".join(lines), parse_mode=ParseMode.HTML, link_preview_options=types.LinkPreviewOptions(is_disabled=True))
+    result = await msg.edit("\n".join(lines), parse_mode=ParseMode.HTML, link_preview_options=types.LinkPreviewOptions(is_disabled=True))
+    schedule_message_delete(result)
 
