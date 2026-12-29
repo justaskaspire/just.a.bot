@@ -16,6 +16,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.message_cleanup import edit_and_schedule
 
 P = Config.CMD_PREFIX
 DB_PATH = Path("data/search_index.sqlite3")
@@ -260,7 +261,7 @@ def _indexed_render(row):
 async def cmd_search(client, msg: Message):
     raw = (msg.text or "").split(None, 1)
     if len(raw) < 2:
-        await msg.edit(
+        await edit_and_schedule(msg,
             f"<b>Advanced Search</b>\n"
             f"<code>{P}find words in:@chat from:@user after:2026-01-01</code>\n"
             f"<code>{P}find type:video tutorial</code>\n"
@@ -292,7 +293,7 @@ async def cmd_search(client, msg: Message):
             target_value = "me"
         target_chat = await client.get_chat(target_value) if target_value else None
         from_user = opts.get("from")
-        await msg.edit("🔎 Searching Telegram…")
+        await edit_and_schedule(msg,"🔎 Searching Telegram…")
         found = []
         indexed = []
         if target_chat:
@@ -348,7 +349,7 @@ async def cmd_search(client, msg: Message):
         merged.sort(key=_result_date, reverse=True)
         page_items = merged[start:start + PAGE_SIZE]
         if not page_items:
-            await msg.edit("No matching messages found. Try a shorter query or another filter.")
+            await edit_and_schedule(msg,"No matching messages found. Try a shorter query or another filter.")
             return
         blocks = []
         for kind, item in page_items:
@@ -359,12 +360,12 @@ async def cmd_search(client, msg: Message):
         title += "\n\n"
         next_query = re.sub(r"(?<!\S)page:\d+(?!\S)", "", raw[1]).strip()
         footer = f"\n\nUse <code>{P}find page:{page + 1} {escape(next_query)}</code> for next page."
-        await msg.edit(title + "\n\n".join(blocks) + footer,
+        await edit_and_schedule(msg,title + "\n\n".join(blocks) + footer,
                        link_preview_options=types.LinkPreviewOptions(is_disabled=True))
     except ValueError as exc:
-        await msg.edit(f"❌ {escape(str(exc))}")
+        await edit_and_schedule(msg,f"❌ {escape(str(exc))}")
     except RPCError as exc:
-        await msg.edit(f"❌ Telegram search failed: {escape(str(exc)[:220])}")
+        await edit_and_schedule(msg,f"❌ Telegram search failed: {escape(str(exc)[:220])}")
     except Exception as exc:
-        await msg.edit(f"❌ Search failed ({type(exc).__name__}): {escape(str(exc)[:180])}")
+        await edit_and_schedule(msg,f"❌ Search failed ({type(exc).__name__}): {escape(str(exc)[:180])}")
 
