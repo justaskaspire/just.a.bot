@@ -15,7 +15,7 @@ from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, is_cancelled, set_phase, start_phase,
 )
-from utils.helpers import get_media_info
+from utils.helpers import get_media_info, safe_filename
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
 from compression_profile import get_video_encoder_settings, build_video_filter
 
@@ -187,6 +187,7 @@ async def cmd_compress(client, msg: Message):
     input_suffix = Path(media.get("name") or "").suffix or ".bin"
     input_path = work_dir / f"original{input_suffix}"
     output_path = work_dir / "compressed.mp4"
+    output_file_name = safe_filename(Path(media.get("name") or "video").stem) + ".mp4"
     job_started = time.monotonic()
     status = await client.send_message(dest, "⬇️ Downloading video...")
     start_phase(user_id, "downloading")
@@ -285,6 +286,7 @@ async def cmd_compress(client, msg: Message):
         has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
         sent = await client.send_video(
             dest, str(output_path),
+            file_name=output_file_name,
             thumb=str(thumb_path) if has_thumb else None,
             caption=(f"✅ **Compressed by just.a.bot**\n\n"
                      f"📦 Size: {fmt_bytes(actual_size)} → {fmt_bytes(compressed_size)}\n"
