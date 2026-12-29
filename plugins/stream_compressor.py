@@ -14,7 +14,7 @@ from utils.jobs import jobs_job
 from utils.helpers import get_media_info, safe_filename
 from utils.cancel_state import OperationCancelled, clear, is_cancelled, set_phase, start_phase
 from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
-from utils.message_cleanup import schedule_message_delete
+from utils.message_cleanup import schedule_message_delete, send_and_schedule
 from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
@@ -111,34 +111,34 @@ async def cmd_streamcompress(client, msg: Message):
     await msg.delete()
 
     if not source:
-        note = await client.send_message(dest, f"Reply to a video with `{P}streamcompress`.")
+        note = await send_and_schedule(client,dest, f"Reply to a video with `{P}streamcompress`.")
         await asyncio.sleep(7)
         await note.delete()
         return
 
     media = get_media_info(source)
     if not media or media.get("type") not in ("video", "video_note", "animation", "document"):
-        await client.send_message(dest, "❌ Please reply to a video message.")
+        await send_and_schedule(client,dest, "❌ Please reply to a video message.")
         return
     if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
-        await client.send_message(dest, "❌ The replied document is not recognized as a video.")
+        await send_and_schedule(client,dest, "❌ The replied document is not recognized as a video.")
         return
 
     total = int(media.get("size") or 0)
     if total and total > Config.MAX_DL_BYTES:
-        await client.send_message(dest, f"❌ Video exceeds the configured limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
+        await send_and_schedule(client,dest, f"❌ Video exceeds the configured limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
         return
 
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
-        await client.send_message(dest, "❌ FFmpeg and FFprobe are required on this host.")
+        await send_and_schedule(client,dest, "❌ FFmpeg and FFprobe are required on this host.")
         return
 
     # Input is streamed from Telegram; only the encoded output needs local disk.
     free_disk = psutil.disk_usage(str(TEMP)).free
     if free_disk < RESERVE_BYTES + 50 * 1024 * 1024:
-        await client.send_message(
+        await send_and_schedule(client,
             dest,
             "❌ Not enough free disk space for a safe output file. "
             f"Keep at least {fmt_bytes(RESERVE_BYTES + 50 * 1024 * 1024)} free."
@@ -148,7 +148,7 @@ async def cmd_streamcompress(client, msg: Message):
     try:
         encoder, video_options = get_video_encoder_settings(ffmpeg)
     except RuntimeError as exc:
-        await client.send_message(dest, f"❌ {exc}")
+        await send_and_schedule(client,dest, f"❌ {exc}")
         return
 
     crf = 27 if encoder == "libx265" else 26
@@ -157,7 +157,7 @@ async def cmd_streamcompress(client, msg: Message):
     work_dir.mkdir(parents=True, exist_ok=True)
     output_path = work_dir / "stream-compressed.mp4"
     output_file_name = safe_filename(Path(media.get("name") or "video").stem) + ".mp4"
-    status = await client.send_message(dest, "🌊 Connecting to Telegram media stream...")
+    status = await send_and_schedule(client,dest, "🌊 Connecting to Telegram media stream...")
     process = None
     producer = None
     downloaded = 0
