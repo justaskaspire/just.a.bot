@@ -71,7 +71,6 @@ def dl_text(current: int, total: int, start_time: float,
         f"{bar} {pct:.1f}%\n\n"
         f"📦 {fmt_bytes(current)} / {total_s}\n"
         f"⚡ {fmt_speed(speed)} · ETA {fmt_eta(eta)}\n\n"
-        f".cancel"
     )
 
 def ul_text(current: int, total: int, start_time: float) -> str:
