@@ -1,9 +1,12 @@
-import asyncio
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 
-from utils import message_cleanup as cleanup
+MODULE_PATH = Path(__file__).resolve().parents[1] / "utils" / "message_cleanup.py"
+SPEC = importlib.util.spec_from_file_location("message_cleanup_under_test", MODULE_PATH)
+cleanup = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(cleanup)
 
 
 class MessageCleanupStorageTests(unittest.TestCase):
