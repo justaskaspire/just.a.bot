@@ -22,3 +22,10 @@ async def edit_and_schedule(message, *args, delay=60, **kwargs):
     result = await message.edit(*args, **kwargs)
     schedule_message_delete(result, delay=delay)
     return result
+
+
+async def send_and_schedule(client, *args, delay=60, **kwargs):
+    """Send a short-lived informational message and schedule its deletion."""
+    result = await client.send_message(*args, **kwargs)
+    schedule_message_delete(result, delay=delay)
+    return result
