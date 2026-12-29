@@ -172,7 +172,8 @@ async def cmd_ffprobe(client, msg: Message):
         if fmt.get("size"):
             lines.append(f"File size: {int(fmt['size']) / 1024 ** 2:.2f} MB")
         lines.append("<i>Temporary download is removed after inspection.</i>")
-        await status.edit("\n".join(lines), parse_mode=ParseMode.HTML)
+        result = await status.edit("\n".join(lines), parse_mode=ParseMode.HTML)
+        schedule_message_delete(result)
     except Exception as exc:
         await status.edit(f"❌ FFprobe inspection failed: {escape(str(exc)[:220])}", parse_mode=ParseMode.HTML)
     finally:
