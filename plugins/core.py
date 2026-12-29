@@ -218,7 +218,7 @@ async def cmd_ping(_, msg: Message):
     t0 = time.time()
     m = await msg.edit("Pong!")
     result = await m.edit(f"**Pong!** {((time.time() - t0) * 1000):.1f} ms")
-    schedule_message_delete(result)
+    schedule_message_delete(result, delay=60)
 
 
 @app.on_message(filters.me & filters.command("id", prefixes=P))
@@ -241,7 +241,7 @@ async def cmd_id(_, msg: Message):
         me = await _.get_me()
         lines.append(f"**You ID:** {me.id}")
     result = await msg.edit("\n".join(lines))
-    schedule_message_delete(result)
+    schedule_message_delete(result, delay=60)
 
 
 @app.on_message(filters.me & filters.command("info", prefixes=P))
@@ -281,7 +281,7 @@ async def cmd_info(client, msg: Message):
 async def cmd_status(_, msg: Message):
     try:
         result = await msg.edit(await _system_report())
-        schedule_message_delete(result)
+        schedule_message_delete(result, delay=60)
     except Exception as exc:
         await msg.edit(f"❌ Could not read system statistics: {str(exc)[:250]}")
 
