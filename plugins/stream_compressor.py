@@ -97,7 +97,7 @@ def _status(progress, elapsed, output_size, downloaded, total, encoder, crf):
 
 
 
-@app.on_message(filters.me & filters.command("streamcompress", prefixes=P))
+@app.on_message(filters.me & filters.command("sc", prefixes=P))
 @jobs_job("Streaming compression")
 async def cmd_streamcompress(client, msg: Message):
     source = msg.reply_to_message
@@ -105,7 +105,7 @@ async def cmd_streamcompress(client, msg: Message):
     await msg.delete()
 
     if not source:
-        note = await send_and_schedule(client,dest, f"Reply to a video with `{P}streamcompress`.")
+        note = await send_and_schedule(client,dest, f"Reply to a video with `{P}sc`.")
         await asyncio.sleep(7)
         await note.delete()
         return
