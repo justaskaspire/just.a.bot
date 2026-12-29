@@ -2,7 +2,6 @@ from pyrogram import filters
 from pyrogram.types import Message
 from config import Config
 from bot import app
-from plugins.chat import *
 from plugins.copy_ch import *
 from plugins.core import *
 from plugins.downloader import *
@@ -56,7 +55,6 @@ HELP_TEXT = """
 ⚪ <code>{p}ping</code> — Check Telegram latency.
 ⚪ <code>{p}status</code> — Display bot and system status.
 ⚪ <code>{p}id</code> — Retrieve Telegram IDs.
-⚪ <code>{p}del</code> — Delete replied-to messages or message ranges.
 ⚪ <code>{p}cancel</code> — Cancel the running job and pause the queue.
 """.strip()
 
