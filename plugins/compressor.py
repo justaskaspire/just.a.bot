@@ -118,24 +118,10 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
 
 def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=27, source_info=None):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
-    source_info = source_info or {}
-    width = source_info.get("width") or 16
-    height = source_info.get("height") or 9
-    if width >= height:
-        resolution = "854×480"
-    elif height > width:
-        resolution = "480×854"
-    else:
-        resolution = "480×480"
-    codec = "H.265" if encoder == "libx265" else "H.264"
     return (
-        "⚙️ Compressing ·\n\n"
-        f"░░░░░░░░░░ {progress:.1f}%\n\n"
-        f"📦 {fmt_bytes(output_size)} · ⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)}\n\n"
-        f"🎬 {resolution} · Original FPS\n"
-        f"🎞 {codec} · CRF {crf} · Medium\n"
-        "🔊 AAC 48k\n\n"
-        f"`{P}cancel`"
+        f"⚙️ Compressing · {progress:.1f}%\n"
+        f"📦 {fmt_bytes(output_size)} · ⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)}\n"
+        f"Send {P}cancel to stop."
     )
 
 
