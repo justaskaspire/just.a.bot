@@ -76,7 +76,7 @@ async def cmd_size(client, msg: Message):
         await msg.edit("File size unavailable for this message.")
         return
     result = await msg.edit(_file_size(obj) or "File size unavailable.")
-    schedule_message_delete(result)
+    schedule_message_delete(result, delay=60)
 
 
 @app.on_message(filters.me & filters.command("ffprobe", prefixes=P))
