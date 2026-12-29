@@ -15,7 +15,6 @@ import shutil
 import time
 import os
 import logging
-import psutil
 from pathlib import Path
 
 from pyrogram import filters, raw
@@ -200,41 +199,27 @@ TEMP.mkdir(exist_ok=True)
 
 def _initial_status(size: int, fname: str = "") -> str:
     s = fmt_bytes(size) if size else "?"
-    bar = make_bar(0)
-    cpu  = psutil.cpu_percent(interval=None)
-    ram  = psutil.virtual_memory()
-    disk = psutil.disk_usage("/")
-    name_line = f"file: `{fname}`\n" if fname else ""
-
+    name_line = f"**{fname}**\n" if fname else ""
     return (
         f"{name_line}"
-        f"{bar}\n"
-        f"status: #Download \n"
-        f"Size:  {s}\n"
-        f"speed: ~ - (ETA: ~ 0:0)\n"
-        f"<blockquote>CPU: {cpu:.1f}% | "
-        f"FREE {fmt_bytes(disk.free)} | "
-        f"RAM {ram.percent:.1f}%</blockquote>"
+        f"📥 Downloading video\n\n"
+        f"{make_bar(0)} 0.0%\n\n"
+        f"📦 0 B / {s}\n"
+        f"⚡ Calculating speed · ETA calculating...\n\n"
+        f".cancel"
     )
 
 
 def _upload_status(size: int, fname: str = "") -> str:
     s = fmt_bytes(size)
-    bar = make_bar(0)
-    cpu  = psutil.cpu_percent(interval=None)
-    ram  = psutil.virtual_memory()
-    disk = psutil.disk_usage("/")
-    name_line = f"file: `{fname}`\n" if fname else ""
-
+    name_line = f"**{fname}**\n" if fname else ""
     return (
         f"{name_line}"
-        f"{bar}\n"
-        f"status: #upload \n"
-        f"Size:  {s}\n"
-        f"speed: ~ - (ETA: ~ 0:0)\n"
-        f"<blockquote>CPU: {cpu:.1f}% | "
-        f"FREE {fmt_bytes(disk.free)} | "
-        f"RAM {ram.percent:.1f}%</blockquote>"
+        f"📤 Uploading video\n\n"
+        f"{make_bar(0)} 0.0%\n\n"
+        f"📦 0 B / {s}\n"
+        f"⚡ Calculating speed · ETA calculating...\n\n"
+        f".cancel"
     )
 
 async def _send_media(client, chat_id: int, path: str,
