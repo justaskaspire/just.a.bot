@@ -273,7 +273,9 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
             return "unchanged"
         await safe_edit(status, f"⚙️ **Compression complete**\n{make_bar(100)} **100.0%**")
         set_phase(user_id, "uploading")
-        await safe_edit(status, 
+        await safe_edit(
+            status,
+            "📦 Adding compressed video to the batch..." if batch_results is not None else
             "⬆️ Uploading compressed video...\n"
             f"Original: {fmt_bytes(actual_size)}\nCompressed: {fmt_bytes(compressed_size)}"
         )
@@ -303,7 +305,6 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
                 "caption": (f"📦 {output_file_name}\n"
                             f"Size: {fmt_bytes(actual_size)} → {fmt_bytes(compressed_size)}\n"
                             f"{_savings_text(actual_size, compressed_size)}\n"
-                            f"Original: {_media_line(original_info)}\n"
                             f"Original: {_media_line(original_info)} · Audio: {original_info.get('audio_codec', 'unknown')} {_rate_text(original_info.get('audio_bitrate', 0))}\n"
                             f"Compressed: {_media_line(output_info)} · Audio: {output_info.get('audio_codec', 'unknown')} {_rate_text(output_info.get('audio_bitrate', 0))}\n"
                             f"Duration: {_format_duration(duration)} · Processing: {_format_duration(processing_time)} · CRF {crf}"),
@@ -446,7 +447,7 @@ async def cmd_compress(client, msg: Message):
                 succeeded += 1
             elif result == "unchanged":
                 unchanged += 1
-            elif result == "failed":
+            else:
                 failed += 1
 
         delivered = 0
