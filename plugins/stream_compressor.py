@@ -89,18 +89,15 @@ RESERVE_BYTES = 150 * 1024 * 1024
 
 def _status(progress, elapsed, output_size, downloaded, total, encoder, crf):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
-    total_text = fmt_bytes(total) if total else "unknown"
+    streamed = fmt_bytes(downloaded)
+    if total:
+        streamed += "/" + fmt_bytes(total)
     return (
-        "🌊 **Streaming compression**\n"
-        f"{make_bar(progress)} **{progress:.1f}%**\n\n"
-        f"⬇️ Streamed: {fmt_bytes(downloaded)} / {total_text}\n"
-        f"📦 Output: {fmt_bytes(output_size)}\n"
-        f"⏱️ Elapsed: {fmt_eta(elapsed)}\n"
-        f"⏳ ETA: ~{fmt_eta(eta)}\n\n"
-        "🎬 Max 854×480 landscape / 480×854 portrait · original FPS\n"
-        f"🎚 {encoder} CRF {crf} · Medium · AAC 48 kbps\n"
-        f"Send `{P}cancel` to stop."
+        f"🌊 Compressing · {progress:.1f}%\n"
+        f"⬇️ {streamed} · 📦 {fmt_bytes(output_size)}\n"
+        f"⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)} · `{P}cancel`"
     )
+
 
 
 @app.on_message(filters.me & filters.command("streamcompress", prefixes=P))
