@@ -6,6 +6,8 @@ from html import escape
 from pyrogram import filters
 from pyrogram.errors import RPCError
 from pyrogram.types import Message
+from pyrogram.raw import functions, types
+from datetime import datetime, timezone
 
 from bot import app
 from config import Config
@@ -179,4 +181,122 @@ async def cmd_search(client, msg: Message):
         await edit_and_schedule(
             msg,
             f"❌ Search failed ({type(exc).__name__}): {escape(str(exc)[:180])}"
+        )
+
+
+def _raw_public_result(message, chats, query):
+    peer = getattr(message, "peer_id", None)
+    channel_id = getattr(peer, "channel_id", None)
+    chat = next(
+        (item for item in chats if getattr(item, "id", None) == channel_id),
+        None
+    )
+    title = getattr(chat, "title", None) or "Public channel"
+    username = getattr(chat, "username", None)
+    text = (getattr(message, "message", None) or "").strip()
+    excerpt = _query_excerpt(text, query) if text else "[media post]"
+    date_value = getattr(message, "date", None)
+    if isinstance(date_value, int):
+        date_value = datetime.fromtimestamp(date_value, tz=timezone.utc)
+    date = date_value.strftime("%Y-%m-%d %H:%M UTC") if date_value else "Unknown date"
+
+    lines = [
+        f"<b>{escape(title)}</b>",
+        f"<code>{escape(date)}</code> · ID <code>{getattr(message, 'id', 0)}</code>",
+        escape(excerpt),
+    ]
+    if username and getattr(message, "id", None):
+        link = f"https://t.me/{username}/{message.id}"
+        lines.append(f'<a href="{escape(link, quote=True)}">Open post</a>')
+    elif getattr(message, "id", None):
+        lines.append(f'<a href="https://t.me/c/{channel_id}/{message.id}">Open post</a>')
+    return "\n".join(lines)
+
+
+@app.on_message(filters.me & filters.command("public", prefixes=P))
+async def cmd_public_search(client, msg: Message):
+    parts = (msg.text or "").split(None, 1)
+    if len(parts) < 2 or not parts[1].strip():
+        await edit_and_schedule(
+            msg,
+            f"<b>Global Public Channel Search</b>\n"
+            f"Usage: <code>{P}public search words</code>\n"
+            f"Hashtags: <code>{P}public #python</code>\n"
+            "Searches posts from public channels, including channels you haven't joined."
+        )
+        return
+
+    raw_query = parts[1].strip()
+    if len(raw_query) > 200:
+        await edit_and_schedule(msg, "Search query is too long. Maximum: 200 characters.")
+        return
+
+    is_hashtag = raw_query.startswith("#") and len(raw_query) > 1 and not any(
+        char.isspace() for char in raw_query
+    )
+    hashtag = raw_query[1:] if is_hashtag else None
+    query = None if is_hashtag else raw_query
+
+    await msg.edit("🌍 Searching public Telegram channels…")
+    try:
+        free_status = None
+        if query:
+            # Check the free allowance before every full-text public search.
+            # Never pass allow_paid_stars, so this command cannot spend Stars.
+            free_status = await client.invoke(
+                functions.channels.CheckSearchPostsFlood(query=query)
+            )
+            remains = getattr(free_status, "remains", None)
+            query_is_free = getattr(free_status, "query_is_free", False)
+            if not query_is_free and (remains is None or remains <= 0):
+                wait_till = getattr(free_status, "wait_till", None)
+                wait_text = ""
+                if wait_till:
+                    reset = datetime.fromtimestamp(wait_till, tz=timezone.utc)
+                    wait_text = f"\nFree search allowance resets around: <code>{escape(reset.strftime('%Y-%m-%d %H:%M UTC'))}</code>"
+                await edit_and_schedule(
+                    msg,
+                    "⛔ Telegram reports no free global public-search slots for this query."
+                    "\nNo Stars were spent. Try again after the allowance resets, or search a hashtag."
+                    + wait_text
+                )
+                return
+
+        result = await client.invoke(
+            functions.channels.SearchPosts(
+                hashtag=hashtag,
+                query=query,
+                offset_rate=0,
+                offset_peer=types.InputPeerEmpty(),
+                offset_id=0,
+                limit=10
+            )
+        )
+        messages = getattr(result, "messages", []) or []
+        chats = getattr(result, "chats", []) or []
+        if not messages:
+            await edit_and_schedule(msg, "No public channel posts found.")
+            return
+
+        blocks = [_raw_public_result(item, chats, raw_query) for item in messages[:10]]
+        count = getattr(result, "count", len(messages))
+        heading = (
+            f"<b>PUBLIC CHANNEL SEARCH</b> · {count} results\n"
+            f"<code>{escape(raw_query)}</code>\n\n"
+        )
+        footer = ""
+        if query and free_status is not None:
+            remains = getattr(free_status, "remains", None)
+            if remains is not None:
+                footer = f"\n\nFree searches remaining before this search: <code>{remains}</code>"
+        await edit_and_schedule(msg, heading + "\n\n".join(blocks) + footer)
+    except RPCError as exc:
+        await edit_and_schedule(
+            msg,
+            f"❌ Telegram public search failed: {escape(str(exc)[:220])}"
+        )
+    except Exception as exc:
+        await edit_and_schedule(
+            msg,
+            f"❌ Public search failed ({type(exc).__name__}): {escape(str(exc)[:180])}"
         )
