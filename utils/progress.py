@@ -67,7 +67,7 @@ def dl_text(current: int, total: int, start_time: float,
 
     return (
         f"{name_line}"
-        f"{heading}\n\n"
+        f"{heading}\n"
         f"{bar} {pct:.1f}%\n\n"
         f"📦 {fmt_bytes(current)} / {total_s}\n"
         f"⚡ {fmt_speed(speed)} · ETA {fmt_eta(eta)}\n\n"
