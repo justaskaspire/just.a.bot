@@ -106,7 +106,7 @@ async def cmd_ffprobe(client, msg: Message):
 
     work = TEMP / f"ffprobe_{msg.id}"
     work.mkdir(parents=True, exist_ok=True)
-    status = await edit_and_schedule(msg,"⏳ Downloading video temporarily for FFprobe…")
+    status = await msg.edit("⏳ Downloading video temporarily for FFprobe…")
     try:
         filename = getattr(obj, "file_name", None) or f"video_{target.id}.mp4"
         suffix = Path(filename).suffix.lower()
