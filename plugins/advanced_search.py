@@ -52,7 +52,7 @@ def _message_link(message):
 
 def _query_excerpt(text, query, max_length=120):
     """Return a short snippet centered on the searched phrase or a query word."""
-    text = re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
     if len(text) <= max_length:
         return text
 
@@ -63,7 +63,7 @@ def _query_excerpt(text, query, max_length=120):
     if position < 0:
         # Multi-word searches often match individual terms rather than the
         # complete phrase. Anchor the snippet on the first matching term.
-        terms = [term for term in re.findall(r"\\w+", query) if len(term) > 1]
+        terms = [term for term in re.findall(r"\w+", query) if len(term) > 1]
         positions = [folded.find(term.casefold()) for term in terms]
         positions = [pos for pos in positions if pos >= 0]
         position = min(positions) if positions else 0
@@ -105,7 +105,7 @@ def _format_result(message, query):
     link = _message_link(message)
     if link:
         lines.append(f'<a href="{escape(link, quote=True)}">Open message</a>')
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 @app.on_message(filters.me & filters.command("find", prefixes=P))
 async def cmd_search(client, msg: Message):
