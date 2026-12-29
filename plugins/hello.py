@@ -64,4 +64,4 @@ HELP_TEXT = """
 @app.on_message(filters.me & filters.command("help", prefixes=P))
 async def cmd_help(_, msg: Message):
     result = await msg.edit(HELP_TEXT.format(p=P, version=VERSION))
-    schedule_message_delete(result)
+    schedule_message_delete(result, delay=60)
