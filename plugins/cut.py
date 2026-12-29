@@ -17,7 +17,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info, safe_filename
 from utils.progress import fmt_bytes, progress_cb
-from utils.message_cleanup import schedule_message_delete
+from utils.message_cleanup import edit_and_schedule, schedule_message_delete
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -94,7 +94,7 @@ async def cmd_cut(client, msg: Message):
     source = msg.reply_to_message
 
     if len(args) != 3:
-        await msg.edit(
+        await edit_and_schedule(msg,
             f"✂️ Reply to a video with {P}cut <start> <end>\n\n"
             f"Examples:\n"
             f"{P}cut 10 45 — from 10 to 45 seconds\n"
@@ -107,19 +107,19 @@ async def cmd_cut(client, msg: Message):
     start = _parse_time(args[1])
     end = _parse_time(args[2])
     if start is None or end is None or end <= start:
-        await msg.edit(
+        await edit_and_schedule(msg,
             f"❌ Invalid time range. Use seconds, MM:SS, or HH:MM:SS "
             f"and make sure end is after start. Example: {P}cut 10 45."
         )
         return
 
     if not source:
-        await msg.edit(f"Reply to a video with {P}cut {args[1]} {args[2]}.")
+        await edit_and_schedule(msg,f"Reply to a video with {P}cut {args[1]} {args[2]}.")
         return
 
     media = get_media_info(source)
     if not media:
-        await msg.edit("The replied message does not contain a video.")
+        await edit_and_schedule(msg,"The replied message does not contain a video.")
         return
 
     suffix = Path(media.get("name") or "").suffix.lower()
@@ -129,12 +129,12 @@ async def cmd_cut(client, msg: Message):
         mime.startswith("video/") or suffix in VIDEO_EXTENSIONS
     )
     if not (is_video or is_video_document):
-        await msg.edit("Please reply to a video or a video file.")
+        await edit_and_schedule(msg,"Please reply to a video or a video file.")
         return
 
     size = int(media.get("size") or 0)
     if size and size > Config.MAX_DL_BYTES:
-        await msg.edit(
+        await edit_and_schedule(msg,
             f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)})."
         )
         return
@@ -142,13 +142,13 @@ async def cmd_cut(client, msg: Message):
     user_id = client.me.id
     active_phase = get_phase(user_id)
     if active_phase:
-        await msg.edit(f"Another operation is already {active_phase}. Finish or cancel it first.")
+        await edit_and_schedule(msg,f"Another operation is already {active_phase}. Finish or cancel it first.")
         return
 
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
-        await msg.edit("❌ FFmpeg and FFprobe are required but were not found on this hosting environment.")
+        await edit_and_schedule(msg,"❌ FFmpeg and FFprobe are required but were not found on this hosting environment.")
         return
 
     work_dir = TEMP / f"cut_{msg.id}"
@@ -161,7 +161,7 @@ async def cmd_cut(client, msg: Message):
     required = size + 20 * 1024 * 1024 if size else 50 * 1024 * 1024
     if free_disk < required:
         shutil.rmtree(work_dir, ignore_errors=True)
-        await msg.edit("❌ Not enough free disk space to download and cut this video safely.")
+        await edit_and_schedule(msg,"❌ Not enough free disk space to download and cut this video safely.")
         return
 
     await msg.delete()
