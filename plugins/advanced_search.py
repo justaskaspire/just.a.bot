@@ -50,7 +50,38 @@ def _message_link(message):
         return None
 
 
-def _format_result(message):
+def _query_excerpt(text, query, max_length=120):
+    """Return a short snippet centered on the searched phrase or a query word."""
+    text = re.sub(r"\\s+", " ", text).strip()
+    if len(text) <= max_length:
+        return text
+
+    folded = text.casefold()
+    needle = query.casefold()
+    position = folded.find(needle)
+
+    if position < 0:
+        # Multi-word searches often match individual terms rather than the
+        # complete phrase. Anchor the snippet on the first matching term.
+        terms = [term for term in re.findall(r"\\w+", query) if len(term) > 1]
+        positions = [folded.find(term.casefold()) for term in terms]
+        positions = [pos for pos in positions if pos >= 0]
+        position = min(positions) if positions else 0
+
+    context = max_length // 2
+    start = max(0, position - context)
+    end = min(len(text), start + max_length)
+    start = max(0, end - max_length)
+
+    snippet = text[start:end]
+    if start:
+        snippet = "…" + snippet
+    if end < len(text):
+        snippet += "…"
+    return snippet
+
+
+def _format_result(message, query):
     body = _message_text(message)
     if not body:
         media = next(
@@ -61,10 +92,8 @@ def _format_result(message):
             "message"
         )
         body = f"[{media}]"
-
-    body = re.sub(r"\\s+", " ", body)
-    if len(body) > 220:
-        body = body[:217] + "..."
+    else:
+        body = _query_excerpt(body, query)
 
     date = message.date.strftime("%Y-%m-%d %H:%M UTC") if message.date else "Unknown date"
     lines = [
@@ -76,8 +105,7 @@ def _format_result(message):
     link = _message_link(message)
     if link:
         lines.append(f'<a href="{escape(link, quote=True)}">Open message</a>')
-    return "\n".join(lines)
-
+    return "\\n".join(lines)
 
 @app.on_message(filters.me & filters.command("find", prefixes=P))
 async def cmd_search(client, msg: Message):
@@ -125,7 +153,7 @@ async def cmd_search(client, msg: Message):
             await edit_and_schedule(msg, "No matching messages found.")
             return
 
-        blocks = [_format_result(item) for item in page_results]
+        blocks = [_format_result(item, raw_query) for item in page_results]
         heading = (
             f"<b>GLOBAL SEARCH</b> · {len(results)} fetched"
             f" · page {page}\n"
