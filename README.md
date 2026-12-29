@@ -6,7 +6,7 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 
 - Download media from supported YouTube, Instagram and TikTok links.
 - Download media from Telegram messages and message links, including batch downloads.
-- Compress videos with H.265/HEVC and H.264 fallback.
+- Compress videos with H.265/HEVC and H.264 fallback, including batch compression in any chat where your account can access message history and send media.
 - Stream-compress Telegram videos.
 - Split videos into clips, cut sections, capture screenshots and extract audio.
 - Inspect media with FFprobe.

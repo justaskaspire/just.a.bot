@@ -414,10 +414,6 @@ async def cmd_compress(client, msg: Message):
         await _compress_single(client, msg)
         return
 
-    if msg.chat.id != client.me.id:
-        await edit_and_schedule(msg,"For batch compression, send the videos and this command in Saved Messages.")
-        return
-
     await msg.delete()
     videos = await _find_recent_videos(client, msg.chat.id, msg.id, count)
     if not videos:
