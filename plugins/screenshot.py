@@ -126,7 +126,7 @@ def _format_video_summary(
         "✨ Image quality: High (FFmpeg JPEG quality 3/31)\n"
         f"📦 Total screenshot size: {fmt_bytes(total_image_size)}\n"
         f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
-        f"🔢 Screenshots delivered: {len(images)}\\n"
+        f"🔢 Screenshots delivered: {len(images)}\n"
         f"⏱ Total processing time: {_format_elapsed(elapsed)}"
     )
 
