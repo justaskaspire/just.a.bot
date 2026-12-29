@@ -11,6 +11,7 @@ from pyrogram import filters
 from bot import app
 from config import Config
 from utils.progress import fmt_bytes
+from utils.message_cleanup import edit_and_schedule
 
 P = Config.CMD_PREFIX
 TEMP_DIR = Path("temp")
@@ -75,13 +76,13 @@ async def cmd_storage(client, msg):
 
     if action == "status":
         try:
-            await msg.edit(_dashboard())
+            await edit_and_schedule(msg,_dashboard())
         except (OSError, ValueError) as exc:
-            await msg.edit(f"❌ Could not read storage statistics: {str(exc)[:200]}")
+            await edit_and_schedule(msg,f"❌ Could not read storage statistics: {str(exc)[:200]}")
         return
 
     if action == "reserve":
-        await msg.edit(
+        await edit_and_schedule(msg,
             "**Storage safety reserve**\n\n"
             f"Configured reserve: {fmt_bytes(RESERVE_BYTES)}\n"
             "This currently reports a safety threshold; it does not yet block "
@@ -89,6 +90,6 @@ async def cmd_storage(client, msg):
         )
         return
 
-    await msg.edit(
+    await edit_and_schedule(msg,
         f"Usage: {P}storage · {P}storage reserve"
     )
