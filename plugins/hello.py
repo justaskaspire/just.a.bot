@@ -27,8 +27,9 @@ VERSION = "v0.6.0"
 HELP_TEXT = """
 🎆✨ HAPPY NEW YEAR 2027 ✨🎆
         🤖 JUSTABOT · {version}
-     Your personal Telegram toolkit
+       Your personal Telegram toolkit
 
+━━━━━━━━━━━━━━━━━━━━
 📥 DOWNLOAD & FORWARD
 🔹 <code>{p}dl</code> — Download media from YouTube, Instagram and TikTok.
 🔹 <code>{p}get</code> — Download media from a Telegram message or link.
@@ -36,6 +37,7 @@ HELP_TEXT = """
 🔹 <code>{p}ren</code> — Forward messages from a linked message ID.
 🔹 <code>{p}renfull</code> — Forward with original source attribution.
 
+━━━━━━━━━━━━━━━━━━━━
 🔎 INFO & SEARCH
 🔹 <code>{p}info</code> — User or replied-media information.
 🔹 <code>{p}size</code> — Show file size.
@@ -43,14 +45,16 @@ HELP_TEXT = """
 🔹 <code>{p}find &lt;query&gt;</code> — Search messages across your Telegram chats.
 🔹 <code>{p}id</code> — Get Telegram IDs.
 
+━━━━━━━━━━━━━━━━━━━━
 🎬 VIDEO TOOLS
-🔹 <code>{p}compress</code> — Compress a video.
+🔹 <code>{p}compress</code> — Compress one video or a batch.
 🔹 <code>{p}sc</code> — Stream a Telegram video into FFmpeg.
 🔹 <code>{p}cut</code> — Extract a section using start and end times.
 🔹 <code>{p}split</code> — Split a video into clips.
 🔹 <code>{p}screenshot</code> — Capture frames from a video.
 🔹 <code>{p}extractaudio</code> — Extract audio from a video.
 
+━━━━━━━━━━━━━━━━━━━━
 ⚙️ JOB CONTROL
 🔹 <code>{p}jobs</code> — View running, waiting and recent jobs.
 🔹 <code>{p}pausejobs</code> — Pause after the current job finishes.
@@ -59,12 +63,13 @@ HELP_TEXT = """
 🔹 <code>{p}canceljob ID</code> — Cancel one waiting job.
 🔹 <code>{p}cancel</code> — Stop the running job. Waiting jobs stay queued.
 
+━━━━━━━━━━━━━━━━━━━━
 🖥️ SYSTEM
 🔹 <code>{p}storage</code> — Inspect temporary storage.
 🔹 <code>{p}ping</code> — Check Telegram latency.
 🔹 <code>{p}status</code> — Show bot and system status.
 
-        🥂 Cheers to a fresh year!
+       🥂 Cheers to a fresh year!
 """.strip()
 
 
