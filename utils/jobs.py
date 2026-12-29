@@ -67,12 +67,21 @@ def jobs_job(label):
                    "client": client, "message": msg, "status": "waiting"}
             _waiting_jobs.append(job)
             position = len(_waiting_jobs) + (1 if _active else 0)
-            await msg.reply_text(
+            notice = await msg.reply_text(
                 f"🕒 Added to jobs list\nJob: #{job['id']} — {label}\n"
                 f"Position: {position}\nOnly one heavy job runs at a time. "
                 f"Use {P}jobs to check."
             )
             await _ensure_worker()
+
+            async def remove_notice():
+                await asyncio.sleep(5)
+                try:
+                    await notice.delete()
+                except Exception:
+                    pass
+
+            asyncio.create_task(remove_notice())
         return wrapped
     return decorate
 
