@@ -284,8 +284,20 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
         if batch_results is not None:
             batch_output = Path(batch_dir) / f"{len(batch_results) + 1:03d}_{output_file_name}"
             shutil.copy2(output_path, batch_output)
+            batch_thumb = Path(batch_dir) / f"{len(batch_results) + 1:03d}_thumb.jpg"
+            if has_thumb:
+                shutil.copy2(thumb_path, batch_thumb)
             batch_results.append({
                 "path": batch_output,
+                "thumb": batch_thumb if has_thumb else None,
+                "name": output_file_name,
+                "original_size": actual_size,
+                "output_size": compressed_size,
+                "original_info": original_info,
+                "output_info": output_info,
+                "crf": crf,
+                "duration": duration,
+                "processing_time": processing_time,
                 "caption": (f"📦 {output_file_name}\n"
                             f"Size: {fmt_bytes(actual_size)} → {fmt_bytes(compressed_size)}\n"
                             f"{_savings_text(actual_size, compressed_size)}\n"
@@ -438,7 +450,11 @@ async def cmd_compress(client, msg: Message):
         for start in range(0, len(batch_results), 10):
             chunk = batch_results[start:start + 10]
             group = [
-                InputMediaVideo(media=str(item["path"]), supports_streaming=True)
+                InputMediaVideo(
+                    media=str(item["path"]),
+                    thumb=str(item["thumb"]) if item["thumb"] else None,
+                    supports_streaming=True,
+                )
                 for item in chunk
             ]
             delivered += len(await client.send_media_group(msg.chat.id, group))
