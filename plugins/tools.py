@@ -7,6 +7,7 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.jobs import cancel_active_and_pause
+from utils.message_cleanup import schedule_message_delete
 
 P = Config.CMD_PREFIX
 
@@ -14,11 +15,7 @@ P = Config.CMD_PREFIX
 @app.on_message(filters.me & filters.command("cancel", prefixes=P))
 async def cmd_cancel(client, msg: Message):
     if not cancel_active_and_pause():
-        await msg.edit("**There is no active operation.**")
-        await asyncio.sleep(4)
-        try:
-            await msg.delete()
-        except Exception:
-            pass
+        result = await msg.edit("**There is no active operation.**")
+        schedule_message_delete(result, delay=60)
         return
     await msg.delete()
