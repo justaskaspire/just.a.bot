@@ -50,7 +50,7 @@ HELP_TEXT = """
 🟠 <code>{p}extractaudio</code> — Extract audio from videos.
 
 🟢 <code>{p}storage</code> — Inspect disk usage and temporary storage.
-🟢 <code>{p}find &lt;query&gt;</code> — Search Telegram messages.
+🟢 <code>{p}find &lt;query&gt;</code> — Search messages globally across your Telegram chats.
 
 ⚪ <code>{p}ping</code> — Check Telegram latency.
 ⚪ <code>{p}status</code> — Display bot and system status.
