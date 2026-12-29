@@ -11,6 +11,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
+from utils.message_cleanup import schedule_message_delete
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -74,7 +75,8 @@ async def cmd_size(client, msg: Message):
     if obj is None or getattr(obj, "file_size", None) is None:
         await msg.edit("File size unavailable for this message.")
         return
-    await msg.edit(_file_size(obj) or "File size unavailable.")
+    result = await msg.edit(_file_size(obj) or "File size unavailable.")
+    schedule_message_delete(result)
 
 
 @app.on_message(filters.me & filters.command("ffprobe", prefixes=P))
