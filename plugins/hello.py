@@ -38,7 +38,7 @@ HELP_TEXT = """
 🟣 <code>{p}ffprobe</code> — Show advanced video and audio technical information.
 
 🟠 <code>{p}compress</code> — Standard video compression with download and encoding progress.
-🟠 <code>{p}streamcompress</code> — Stream Telegram video into FFmpeg.
+🟠 <code>{p}sc</code> — Stream Telegram video into FFmpeg.
 🟠 <code>{p}jobs</code> — View running, waiting and recent jobs.
 🟠 <code>{p}pausejobs</code> — Finish the current job, then pause jobs.
 🟠 <code>{p}startjobs</code> — Start or resume paused waiting jobs.
