@@ -240,7 +240,8 @@ async def cmd_id(_, msg: Message):
         lines.append(f"**Message ID:** {msg.id}")
         me = await _.get_me()
         lines.append(f"**You ID:** {me.id}")
-    await msg.edit("\n".join(lines))
+    result = await msg.edit("\n".join(lines))
+    schedule_message_delete(result)
 
 
 @app.on_message(filters.me & filters.command("info", prefixes=P))
@@ -274,6 +275,7 @@ async def cmd_info(client, msg: Message):
         f"ID: {u.id}\nDC: {dc}\nPremium: {premium}\nBot: {bot_flag}\n"
         f"Deleted: {deleted}\nScam: {scam}\nFake: {fake}"
     )
+    schedule_message_delete(result)
 
 @app.on_message(filters.me & filters.command("status", prefixes=P))
 async def cmd_status(_, msg: Message):
