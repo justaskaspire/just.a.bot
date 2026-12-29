@@ -131,12 +131,9 @@ def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=2
     )
 
 
-@app.on_message(filters.me & filters.command("compress", prefixes=P))
-@jobs_job("Compress")
-async def cmd_compress(client, msg: Message):
+async def _compress_single(client, msg: Message):
     source = msg.reply_to_message
     dest = msg.chat.id
-    await msg.delete()
 
     if not source:
         note = await client.send_message(dest, f"Reply to a video with `{P}compress`.")
@@ -325,3 +322,83 @@ async def cmd_compress(client, msg: Message):
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
+
+
+class _BatchMessage:
+    """Small message adapter so the existing single-video pipeline stays unchanged."""
+    def __init__(self, command, source):
+        self.chat = command.chat
+        self.id = source.id
+        self.reply_to_message = source
+
+    async def delete(self):
+        return None
+
+
+def _is_compressible_video(message):
+    media = get_media_info(message)
+    if not media or media.get("type") not in ("video", "video_note", "animation", "document"):
+        return False
+    if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
+        return False
+    caption = (getattr(message, "caption", None) or "").lower()
+    return "compressed by just.a.bot" not in caption
+
+
+async def _find_recent_videos(client, chat_id, before_message_id, count):
+    """Select the newest N eligible videos before the command, then restore upload order."""
+    selected = []
+    async for item in client.get_chat_history(chat_id, limit=1000):
+        if item.id >= before_message_id:
+            continue
+        if _is_compressible_video(item):
+            selected.append(item)
+            if len(selected) >= count:
+                break
+    selected.reverse()
+    return selected
+
+
+@app.on_message(filters.me & filters.command("compress", prefixes=P))
+@jobs_job("Compress")
+async def cmd_compress(client, msg: Message):
+    parts = (msg.text or "").split()
+    count = None
+    if len(parts) > 1:
+        if len(parts) != 2 or not parts[1].isdigit():
+            await msg.edit(f"Usage: {P}compress <number>, or reply to one video with {P}compress.")
+            return
+        count = int(parts[1])
+        if not 1 <= count <= 100:
+            await msg.edit("Choose a batch size from 1 to 100.")
+            return
+
+    if count is None:
+        await msg.delete()
+        await _compress_single(client, msg)
+        return
+
+    if msg.chat.id != client.me.id:
+        await msg.edit("For batch compression, send the videos and this command in Saved Messages.")
+        return
+
+    await msg.delete()
+    videos = await _find_recent_videos(client, msg.chat.id, msg.id, count)
+    if not videos:
+        await client.send_message(msg.chat.id, "❌ No eligible videos found before this command.")
+        return
+
+    report = await client.send_message(
+        msg.chat.id,
+        f"📦 **Batch compression started**\\nSelected: {len(videos)}/{count}\\nOrder: oldest to newest"
+    )
+    completed = 0
+    for index, source in enumerate(videos, 1):
+        await safe_edit(report, f"📦 **Batch compression**\\n\\nProcessing: {index}/{len(videos)}\\nCompleted: {completed}/{len(videos)}")
+        await _compress_single(client, _BatchMessage(msg, source))
+        completed += 1
+
+    await safe_edit(
+        report,
+        f"✅ **Batch processing finished**\\n\\nRequested: {count}\\nSelected: {len(videos)}\\nProcessed: {completed}"
+    )
