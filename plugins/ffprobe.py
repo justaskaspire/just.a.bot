@@ -11,7 +11,7 @@ from pyrogram.types import Message
 
 from bot import app
 from config import Config
-from utils.message_cleanup import schedule_message_delete
+from utils.message_cleanup import edit_and_schedule, schedule_message_delete
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -63,7 +63,7 @@ def _rate(value):
 async def cmd_size(client, msg: Message):
     target = msg.reply_to_message
     if not target:
-        await msg.edit(f"Reply to a media message with <code>{escape(P)}size</code>.", parse_mode=ParseMode.HTML)
+        await edit_and_schedule(msg,f"Reply to a media message with <code>{escape(P)}size</code>.", parse_mode=ParseMode.HTML)
         return
     obj = _media(target)
     if obj is None:
@@ -73,9 +73,9 @@ async def cmd_size(client, msg: Message):
             if obj is not None:
                 break
     if obj is None or getattr(obj, "file_size", None) is None:
-        await msg.edit("File size unavailable for this message.")
+        await edit_and_schedule(msg,"File size unavailable for this message.")
         return
-    result = await msg.edit(_file_size(obj) or "File size unavailable.")
+    result = await edit_and_schedule(msg,_file_size(obj) or "File size unavailable.")
     schedule_message_delete(result, delay=60)
 
 
@@ -83,30 +83,30 @@ async def cmd_size(client, msg: Message):
 async def cmd_ffprobe(client, msg: Message):
     target = msg.reply_to_message
     if not target:
-        await msg.edit(f"Reply to a video with <code>{escape(P)}ffprobe</code>.", parse_mode=ParseMode.HTML)
+        await edit_and_schedule(msg,f"Reply to a video with <code>{escape(P)}ffprobe</code>.", parse_mode=ParseMode.HTML)
         return
     obj = _media(target)
     if obj is None:
-        await msg.edit("Please reply to a video file.")
+        await edit_and_schedule(msg,"Please reply to a video file.")
         return
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
-        await msg.edit("❌ FFprobe is not installed on this host.")
+        await edit_and_schedule(msg,"❌ FFprobe is not installed on this host.")
         return
 
     expected = int(getattr(obj, "file_size", 0) or 0)
     limit = int(getattr(Config, "MAX_DL_BYTES", 0) or 0)
     if limit and expected > limit:
-        await msg.edit(f"❌ Video exceeds the configured download limit ({limit / 1024 ** 2:.2f} MB).")
+        await edit_and_schedule(msg,f"❌ Video exceeds the configured download limit ({limit / 1024 ** 2:.2f} MB).")
         return
     free = shutil.disk_usage(str(TEMP)).free
     if expected and free < expected + 30 * 1024 ** 2:
-        await msg.edit(f"❌ Not enough free temporary storage. Video size: {expected / 1024 ** 2:.2f} MB")
+        await edit_and_schedule(msg,f"❌ Not enough free temporary storage. Video size: {expected / 1024 ** 2:.2f} MB")
         return
 
     work = TEMP / f"ffprobe_{msg.id}"
     work.mkdir(parents=True, exist_ok=True)
-    status = await msg.edit("⏳ Downloading video temporarily for FFprobe…")
+    status = await edit_and_schedule(msg,"⏳ Downloading video temporarily for FFprobe…")
     try:
         filename = getattr(obj, "file_name", None) or f"video_{target.id}.mp4"
         suffix = Path(filename).suffix.lower()
@@ -175,6 +175,8 @@ async def cmd_ffprobe(client, msg: Message):
         result = await status.edit("\n".join(lines), parse_mode=ParseMode.HTML)
         schedule_message_delete(result)
     except Exception as exc:
-        await status.edit(f"❌ FFprobe inspection failed: {escape(str(exc)[:220])}", parse_mode=ParseMode.HTML)
+        result = await status.edit(f"❌ FFprobe inspection failed: {escape(str(exc)[:220])}", parse_mode=ParseMode.HTML)
+        schedule_message_delete(result)
     finally:
+        schedule_message_delete(status, delay=3 * 60 * 60)
         shutil.rmtree(work, ignore_errors=True)
