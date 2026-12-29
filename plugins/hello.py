@@ -51,7 +51,6 @@ HELP_TEXT = """
 
 🟢 <code>{p}storage</code> — Inspect disk usage and temporary storage.
 🟢 <code>{p}find &lt;query&gt;</code> — Search messages globally across your Telegram chats.
-🟢 <code>{p}public &lt;query&gt;</code> — Search posts across public Telegram channels, including channels you have not joined. Hashtags are free; full-text searches use Telegram free allowance only.
 
 ⚪ <code>{p}ping</code> — Check Telegram latency.
 ⚪ <code>{p}status</code> — Display bot and system status.
