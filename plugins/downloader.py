@@ -26,6 +26,7 @@ from bot import app
 from utils.jobs import jobs_job
 from config import Config
 from utils.progress import progress_cb, fmt_bytes, fmt_eta, make_bar, fmt_speed
+from utils.message_cleanup import schedule_message_delete
 from utils.helpers import (
     parse_tg_url, get_media_info, safe_filename, unique_path, first_url
 )
@@ -496,6 +497,7 @@ async def _download_and_send(client, source_msg: Message,
     finally:
         # The jobs worker owns cancellation-state cleanup. Keep it alive across
         # every item in .batch so .cancel also stops between messages.
+        schedule_message_delete(status_msg, delay=3 * 60 * 60)
         shutil.rmtree(out_dir, ignore_errors=True)
 
 
@@ -679,7 +681,6 @@ async def cmd_batch(client, msg: Message):
         f"**Errors:** `{err}`\n"
         f"**Total:** `{total}`"
     )
-      await asyncio.sleep(15)
-      await status.delete()
+      schedule_message_delete(status, delay=3 * 60 * 60)
     except OperationCancelled:
       await status.edit(f"🛑 **Batch cancelled**\n\n**OK:** `{ok}`\n**Errors:** `{err}`\n**Total:** `{total}`")
