@@ -55,7 +55,7 @@ For restart safety, the SQLite file must survive the type of restart your host p
 
 ## Compression profile
 
-Both `.compress` and `.streamcompress` use H.265/libx265 at CRF 27 with the medium preset, yuv420p, AAC 48 kbps, and the source frame rate. If libx265 is unavailable, the bot falls back to H.264/libx264 at CRF 26. Scaling preserves aspect ratio, uses even dimensions, and does not upscale smaller sources. A larger re-encode is not uploaded.
+Both `.compress` and `.sc` use H.265/libx265 at CRF 27 with the medium preset, yuv420p, AAC 48 kbps, and the source frame rate. If libx265 is unavailable, the bot falls back to H.264/libx264 at CRF 26. Scaling preserves aspect ratio, uses even dimensions, and does not upscale smaller sources. A larger re-encode is not uploaded.
 
 ## Video splitting
 
