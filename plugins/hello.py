@@ -20,6 +20,7 @@ from plugins.social_downloader import *
 from plugins.advanced_search import *
 from utils.jobs import *
 from storage_manager import *
+from utils.message_cleanup import schedule_message_delete
 
 P = Config.CMD_PREFIX
 VERSION = "v0.6.0"
@@ -62,4 +63,5 @@ HELP_TEXT = """
 
 @app.on_message(filters.me & filters.command("help", prefixes=P))
 async def cmd_help(_, msg: Message):
-    await msg.edit(HELP_TEXT.format(p=P, version=VERSION))
+    result = await msg.edit(HELP_TEXT.format(p=P, version=VERSION))
+    schedule_message_delete(result)
