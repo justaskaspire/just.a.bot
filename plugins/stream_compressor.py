@@ -325,6 +325,9 @@ async def cmd_streamcompress(client, msg: Message):
             dest, str(output_path),
             file_name=output_file_name,
             thumb=str(thumb_path) if has_thumb else None,
+            duration=int(round(output_info.get("duration") or duration)),
+            width=int(output_info.get("width") or 0) or None,
+            height=int(output_info.get("height") or 0) or None,
             caption=(f"✅ **Compressed by just.a.bot**\n\n"
                      f"📦 Size: {fmt_bytes(downloaded)} → {fmt_bytes(output_size)}\n"
                      f"{_savings_text(downloaded, output_size)}\n\n"
