@@ -1,7 +1,6 @@
 """utils/progress.py — Progress bar helpers for download/upload."""
 import time
 import logging
-import psutil
 from utils.cancel_state import is_cancelled   
 
 FILLED = "█"
@@ -64,20 +63,15 @@ def dl_text(current: int, total: int, start_time: float,
     name_line = f"**{fname}**\n" if fname else ""
 
 
-    cpu  = psutil.cpu_percent(interval=None)
-    ram  = psutil.virtual_memory()
-    disk = psutil.disk_usage("/")
+    heading = "📥 Downloading video" if op.lower().startswith("download") else "📤 Uploading video"
 
     return (
         f"{name_line}"
-        f"{bar} **{pct:.1f}%**\n"
-        f"status: #{op}\n"
-        f"Size: {fmt_bytes(current)} / {total_s}\n"
-        f"speed: {fmt_speed(speed)} - (ETA: ~ {fmt_eta(eta)})\n"
-        f"`.cancel`\n\n"
-        f"<blockquote>CPU: {cpu:.1f}% | "
-        f"FREE {fmt_bytes(disk.free)} | "
-        f"RAM {ram.percent:.1f}%</blockquote>"
+        f"{heading}\n\n"
+        f"{bar} {pct:.1f}%\n\n"
+        f"📦 {fmt_bytes(current)} / {total_s}\n"
+        f"⚡ {fmt_speed(speed)} · ETA {fmt_eta(eta)}\n\n"
+        f".cancel"
     )
 
 def ul_text(current: int, total: int, start_time: float) -> str:
