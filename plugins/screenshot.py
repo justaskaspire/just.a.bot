@@ -90,21 +90,32 @@ def _format_duration(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d}"
 
 
-def _format_video_summary(name: str, size: int, info: dict, count: int) -> str:
+def _format_video_summary(
+    name: str, size: int, info: dict, images: list[Path]
+) -> str:
     duration = _format_duration(info["duration"])
     resolution = (
         f'{info["width"]}×{info["height"]}'
         if info.get("width") and info.get("height") else "Unknown"
     )
     container = (info.get("format") or "Unknown").split(",")[0].upper()
+    image_sizes = [path.stat().st_size for path in images]
+    total_image_size = sum(image_sizes)
+    average_image_size = total_image_size / len(image_sizes) if image_sizes else 0
     return (
         "📋 Screenshot source info\n"
         f"🎞 File: {name}\n"
-        f"📦 Original size: {fmt_bytes(size)}\n"
+        f"📦 Original video size: {fmt_bytes(size)}\n"
         f"⏱ Duration: {duration}\n"
-        f"📐 Resolution: {resolution}\n"
-        f"🗂 Format: {container}\n"
-        f"📸 Screenshots delivered: {count}"
+        f"📐 Original video resolution: {resolution}\n"
+        f"🗂 Video format: {container}\n"
+        "\n📸 Screenshot output\n"
+        f"🖼 Image format: JPEG\n"
+        f"📐 Screenshot resolution: {resolution}\n"
+        "✨ Image quality: High (FFmpeg JPEG quality 3/31)\n"
+        f"📦 Total screenshot size: {fmt_bytes(total_image_size)}\n"
+        f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
+        f"🔢 Screenshots delivered: {len(images)}"
     )
 
 
@@ -333,7 +344,7 @@ async def cmd_screenshot(client, msg: Message):
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
         await client.send_message(
             dest,
-            _format_video_summary(original_name, original_size, video_info, len(images)),
+            _format_video_summary(original_name, original_size, video_info, images),
         )
         await asyncio.sleep(4)
         await status.delete()
