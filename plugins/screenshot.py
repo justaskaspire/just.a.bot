@@ -13,7 +13,7 @@ from pyrogram.types import InputMediaPhoto, Message
 
 from bot import app
 from utils.jobs import jobs_job
-from utils.message_cleanup import schedule_message_delete
+from utils.message_cleanup import edit_and_schedule, schedule_message_delete
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, get_phase, is_cancelled, set_phase, start_phase,
@@ -148,7 +148,7 @@ async def cmd_screenshot(client, msg: Message):
     count = 1
     custom_time = None
     if len(args) > 2:
-        await msg.edit(
+        await edit_and_schedule(msg,
             f"Usage: reply to a video with `{P}screenshot <count>` "
             f"or `{P}screenshot HH:MM:SS`. Any positive count is accepted."
         )
@@ -157,24 +157,24 @@ async def cmd_screenshot(client, msg: Message):
         if args[1].isdigit():
             count = int(args[1])
             if count < 1:
-                await msg.edit("Screenshot count must be at least 1.")
+                await edit_and_schedule(msg,"Screenshot count must be at least 1.")
                 return
         else:
             custom_time = _parse_timestamp(args[1])
             if custom_time is None:
-                await msg.edit(
+                await edit_and_schedule(msg,
                     f"Invalid timestamp. Use `{P}screenshot 00:00:15` "
                     "or use a valid timestamp."
                 )
                 return
 
     if not source:
-        await msg.edit(f"Reply to a video with `{P}screenshot`.")
+        await edit_and_schedule(msg,f"Reply to a video with `{P}screenshot`.")
         return
 
     media = get_media_info(source)
     if not media:
-        await msg.edit("The replied message does not contain a video.")
+        await edit_and_schedule(msg,"The replied message does not contain a video.")
         return
 
     suffix = Path(media.get("name") or "").suffix.lower()
@@ -184,12 +184,12 @@ async def cmd_screenshot(client, msg: Message):
         mime.startswith("video/") or suffix in VIDEO_EXTENSIONS
     )
     if not (is_video or is_video_document):
-        await msg.edit("Please reply to a video or a video file.")
+        await edit_and_schedule(msg,"Please reply to a video or a video file.")
         return
 
     size = int(media.get("size") or 0)
     if size and size > Config.MAX_DL_BYTES:
-        await msg.edit(
+        await edit_and_schedule(msg,
             f"Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)})."
         )
         return
@@ -197,13 +197,13 @@ async def cmd_screenshot(client, msg: Message):
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
-        await msg.edit("❌ FFmpeg and FFprobe are not installed on this hosting environment.")
+        await edit_and_schedule(msg,"❌ FFmpeg and FFprobe are not installed on this hosting environment.")
         return
 
     user_id = client.me.id
     active_phase = get_phase(user_id)
     if active_phase:
-        await msg.edit(f"Another operation is already {active_phase}. Finish or cancel it first.")
+        await edit_and_schedule(msg,f"Another operation is already {active_phase}. Finish or cancel it first.")
         return
 
     work_dir = TEMP / f"screenshot_{msg.id}"
@@ -221,7 +221,7 @@ async def cmd_screenshot(client, msg: Message):
     )
     if free_disk < required:
         shutil.rmtree(work_dir, ignore_errors=True)
-        await msg.edit("❌ Not enough free disk space to process this video safely.")
+        await edit_and_schedule(msg,"❌ Not enough free disk space to process this video safely.")
         return
 
     await msg.delete()
