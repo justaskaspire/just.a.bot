@@ -1,5 +1,6 @@
 """Extract one or more still frames from a replied-to video using system FFmpeg."""
 import asyncio
+import json
 import math
 import re
 import shutil
@@ -43,12 +44,11 @@ def _parse_timestamp(value: str):
     return hours * 3600 + minutes * 60 + seconds
 
 
-async def _probe_duration(ffprobe: str, path: Path) -> float:
+async def _probe_video_info(ffprobe: str, path: Path) -> dict:
     proc = await asyncio.create_subprocess_exec(
         ffprobe, "-v", "error",
-        "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1",
-        str(path),
+        "-show_entries", "format=duration,format_name:stream=codec_type,width,height",
+        "-of", "json", str(path),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
@@ -60,16 +60,52 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
         raise RuntimeError("FFprobe timed out while reading the video.")
 
     if proc.returncode != 0:
-        raise RuntimeError("Could not read the video duration. The file may be damaged or unsupported.")
+        raise RuntimeError("Could not read video metadata. The file may be damaged or unsupported.")
 
     try:
-        duration = float(stdout.decode().strip())
-    except (TypeError, ValueError):
-        raise RuntimeError("The video duration could not be detected.")
+        data = json.loads(stdout.decode())
+        duration = float(data.get("format", {}).get("duration") or 0)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        raise RuntimeError("The video metadata could not be read.")
 
     if not math.isfinite(duration) or duration <= 0:
         raise RuntimeError("The video has no valid duration.")
-    return duration
+
+    video_stream = next(
+        (stream for stream in data.get("streams", []) if stream.get("codec_type") == "video"),
+        {},
+    )
+    return {
+        "duration": duration,
+        "width": video_stream.get("width"),
+        "height": video_stream.get("height"),
+        "format": data.get("format", {}).get("format_name"),
+    }
+
+
+def _format_duration(seconds: float) -> str:
+    total = int(seconds)
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def _format_video_summary(name: str, size: int, info: dict, count: int) -> str:
+    duration = _format_duration(info["duration"])
+    resolution = (
+        f'{info["width"]}×{info["height"]}'
+        if info.get("width") and info.get("height") else "Unknown"
+    )
+    container = (info.get("format") or "Unknown").split(",")[0].upper()
+    return (
+        "📋 Screenshot source info\n"
+        f"🎞 File: {name}\n"
+        f"📦 Original size: {fmt_bytes(size)}\n"
+        f"⏱ Duration: {duration}\n"
+        f"📐 Resolution: {resolution}\n"
+        f"🗂 Format: {container}\n"
+        f"📸 Screenshots delivered: {count}"
+    )
 
 
 def _frame_times(duration: float, count: int):
@@ -186,7 +222,10 @@ async def cmd_screenshot(client, msg: Message):
         if is_cancelled(user_id):
             raise OperationCancelled()
 
-        duration = await _probe_duration(ffprobe, input_path)
+        video_info = await _probe_video_info(ffprobe, input_path)
+        duration = video_info["duration"]
+        original_size = input_path.stat().st_size
+        original_name = media.get("name") or input_path.name
         if custom_time is not None:
             if custom_time >= duration:
                 raise RuntimeError(
@@ -292,6 +331,10 @@ async def cmd_screenshot(client, msg: Message):
                 )
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
+        await client.send_message(
+            dest,
+            _format_video_summary(original_name, original_size, video_info, len(images)),
+        )
         await asyncio.sleep(4)
         await status.delete()
 
