@@ -396,7 +396,7 @@ async def cmd_compress(client, msg: Message):
     completed = 0
     stopped = False
     for index, source in enumerate(videos, 1):
-        await safe_edit(report, f"📦 **Batch compression**\\n\\nProcessing: {index}/{len(videos)}\\nCompleted: {completed}/{len(videos)}")
+        await safe_edit(report, f"📦 **Batch compression**\n\nProcessing: {index}/{len(videos)}\nCompleted: {completed}/{len(videos)}")
         result = await _compress_single(client, _BatchMessage(msg, source))
         if result == "cancelled":
             stopped = True
@@ -406,5 +406,5 @@ async def cmd_compress(client, msg: Message):
     title = "🛑 **Batch stopped**" if stopped else "✅ **Batch processing finished**"
     await safe_edit(
         report,
-        f"{title}\\n\\nRequested: {count}\\nSelected: {len(videos)}\\nProcessed: {completed}"
+        f"{title}\n\nRequested: {count}\nSelected: {len(videos)}\nProcessed: {completed}"
     )
