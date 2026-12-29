@@ -13,6 +13,7 @@ from pyrogram.types import InputMediaPhoto, Message
 
 from bot import app
 from utils.jobs import jobs_job
+from utils.message_cleanup import schedule_message_delete
 from config import Config
 from utils.cancel_state import (
     OperationCancelled, clear, get_phase, is_cancelled, set_phase, start_phase,
@@ -355,13 +356,14 @@ async def cmd_screenshot(client, msg: Message):
                 )
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
-        await client.send_message(
+        summary = await client.send_message(
             dest,
             _format_video_summary(
                 original_name, original_size, video_info, images,
                 time.monotonic() - job_started_at,
             ),
         )
+        schedule_message_delete(summary)
         await asyncio.sleep(4)
         await status.delete()
 
