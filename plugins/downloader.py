@@ -206,7 +206,6 @@ def _initial_status(size: int, fname: str = "") -> str:
         f"{make_bar(0)} 0.0%\n\n"
         f"📦 0 B / {s}\n"
         f"⚡ Calculating speed · ETA calculating...\n\n"
-        f".cancel"
     )
 
 
