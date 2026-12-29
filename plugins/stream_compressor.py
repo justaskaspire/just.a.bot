@@ -95,7 +95,8 @@ def _status(progress, elapsed, output_size, downloaded, total, encoder, crf):
     return (
         f"🌊 Compressing · {progress:.1f}%\n"
         f"⬇️ {streamed} · 📦 {fmt_bytes(output_size)}\n"
-        f"⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)} · `{P}cancel`"
+        f"⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)} · `{P}cancel`\n"
+        f"░░░░░░░░░░ {progress:.1f}%"
     )
 
 
