@@ -264,25 +264,32 @@ async def cmd_screenshot(client, msg: Message):
             if sent is None:
                 raise RuntimeError("Telegram did not complete the screenshot upload.")
         else:
-            # Telegram media groups accept at most 10 items each.
+            # Telegram albums support 2–10 photos per media group.
+            # Larger requests are delivered as consecutive albums.
             for offset in range(0, len(images), 10):
                 if is_cancelled(user_id):
                     raise OperationCancelled()
                 batch = images[offset:offset + 10]
                 batch_start = offset + 1
                 batch_end = offset + len(batch)
-                for index, path in enumerate(batch, batch_start):
-                    if is_cancelled(user_id):
-                        raise OperationCancelled()
-                    sent = await client.send_photo(
-                        dest, str(path), caption=f"📸 Screenshot {index}/{len(images)}",
-                        progress=progress_cb,
-                        progress_args=(status, time.time(), [0.0], "Upload", f"Screenshot {index}/{len(images)}", user_id, client),
+                media_group = [
+                    InputMediaPhoto(
+                        media=str(path),
+                        caption=f"📸 Screenshot {index}/{len(images)}",
                     )
-                    if is_cancelled(user_id):
-                        raise OperationCancelled()
-                    if sent is None:
-                        raise RuntimeError("Telegram did not complete a screenshot upload.")
+                    for index, path in enumerate(batch, batch_start)
+                ]
+                sent = await client.send_media_group(dest, media_group)
+                if is_cancelled(user_id):
+                    raise OperationCancelled()
+                if not sent or len(sent) != len(batch):
+                    raise RuntimeError(
+                        f"Telegram uploaded {len(sent or [])}/{len(batch)} "
+                        "screenshots in this album."
+                    )
+                await status.edit(
+                    f"⬆️ Uploaded screenshots {batch_start}–{batch_end}/{len(images)}..."
+                )
 
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
         await asyncio.sleep(4)
