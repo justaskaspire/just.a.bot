@@ -17,7 +17,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
-from utils.message_cleanup import schedule_message_delete
+from utils.message_cleanup import schedule_message_delete, send_and_schedule
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -112,32 +112,32 @@ async def cmd_extract_audio(client, msg: Message):
     await msg.delete()
 
     if fmt not in FORMATS:
-        await client.send_message(dest, f"❌ Format must be one of: {', '.join(FORMATS)}\nUsage: `{P}extractaudio [format]`")
+        await send_and_schedule(client,dest, f"❌ Format must be one of: {', '.join(FORMATS)}\nUsage: `{P}extractaudio [format]`")
         return
     if not source:
-        await client.send_message(dest, f"Reply to a video with `{P}extractaudio [format]`.")
+        await send_and_schedule(client,dest, f"Reply to a video with `{P}extractaudio [format]`.")
         return
 
     media = get_media_info(source)
     if not media or media.get("type") not in ("video", "video_note", "animation", "document"):
-        await client.send_message(dest, "Please reply to a video file.")
+        await send_and_schedule(client,dest, "Please reply to a video file.")
         return
     if media.get("type") == "document" and not (media.get("mime") or "").startswith("video/"):
-        await client.send_message(dest, "The replied file is not a recognized video.")
+        await send_and_schedule(client,dest, "The replied file is not a recognized video.")
         return
 
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
-        await client.send_message(dest, "❌ FFmpeg and FFprobe are required but were not found.")
+        await send_and_schedule(client,dest, "❌ FFmpeg and FFprobe are required but were not found.")
         return
 
     size = int(media.get("size") or 0)
     if size and size > Config.MAX_DL_BYTES:
-        await client.send_message(dest, f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
+        await send_and_schedule(client,dest, f"❌ Video exceeds the configured download limit ({fmt_bytes(Config.MAX_DL_BYTES)}).")
         return
     free_disk = psutil.disk_usage(str(TEMP)).free
     if size and free_disk < max(40 * 1024 * 1024, int(size * 1.25)):
-        await client.send_message(
+        await send_and_schedule(client,
             dest,
             "❌ Not enough free disk space to download and extract this video.\n"
             f"📹 Video size: {size / (1024 ** 2):.2f} MB",
@@ -150,7 +150,7 @@ async def cmd_extract_audio(client, msg: Message):
     input_suffix = Path(media.get("name") or "").suffix or ".mp4"
     input_path = work_dir / f"original{input_suffix}"
     output_path = work_dir / f"extracted.{fmt}"
-    status = await client.send_message(dest, "⬇️ Downloading video...")
+    status = await send_and_schedule(client,dest, "⬇️ Downloading video...")
     start_phase(user_id, "downloading")
     process = None
 
