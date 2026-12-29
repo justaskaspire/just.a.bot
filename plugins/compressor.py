@@ -314,6 +314,7 @@ async def _compress_single(client, msg: Message):
         await safe_edit(status, "🛑 Compression cancelled.")
         await asyncio.sleep(3)
         await status.delete()
+        return "cancelled"
     except Exception as e:
         try:
             await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")
