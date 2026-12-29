@@ -27,6 +27,7 @@ from bot import app
 from utils.jobs import jobs_job
 from config import Config
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
+from utils.message_cleanup import schedule_message_delete
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -458,4 +459,5 @@ async def cmd_social_download(client, msg: Message):
             error = "The platform's download check could not be completed. YouTube may require an updated JavaScript runtime or extractor."
         await safe_edit(status, f"❌ **Download failed**\n`{error[:500]}`")
     finally:
+        schedule_message_delete(status, delay=3 * 60 * 60)
         shutil.rmtree(work_dir, ignore_errors=True)
