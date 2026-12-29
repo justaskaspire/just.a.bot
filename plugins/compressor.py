@@ -116,15 +116,27 @@ async def _probe_duration(ffprobe: str, path: Path) -> float:
     return duration
 
 
-def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=27):
+def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=27, source_info=None):
     eta = elapsed * (100 - progress) / progress if progress > 0 else 0
+    source_info = source_info or {}
+    width = source_info.get("width") or 16
+    height = source_info.get("height") or 9
+    if width >= height:
+        resolution = "854×480"
+    elif height > width:
+        resolution = "480×854"
+    else:
+        resolution = "480×480"
+    codec = "H.265" if encoder == "libx265" else "H.264"
     return (
-        f"⚙️ Compressing · {progress:.1f}%\n"
-        f"📦 {fmt_bytes(output_size)} · ⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)}\n"
-        f"Send `{P}cancel` to stop.\n"
-        f"░░░░░░░░░░ {progress:.1f}%"
+        "⚙️ Compressing ·\n\n"
+        f"░░░░░░░░░░ {progress:.1f}%\n\n"
+        f"📦 {fmt_bytes(output_size)} · ⏱️ {fmt_eta(elapsed)} · ETA {fmt_eta(eta)}\n\n"
+        f"🎬 {resolution} · Original FPS\n"
+        f"🎞 {codec} · CRF {crf} · Medium\n"
+        "🔊 AAC 48k\n\n"
+        f"`{P}cancel`"
     )
-
 
 
 async def _compress_single(client, msg: Message, batch_results=None, batch_dir=None):
@@ -207,7 +219,7 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
         set_phase(user_id, "compressing")
         encode_started = time.monotonic()
         crf = 27 if encoder == "libx265" else 26
-        await safe_edit(status, _compression_status(0, 0, 0, encoder, crf))
+        await safe_edit(status, _compression_status(0, 0, 0, encoder, crf, original_info))
 
         args = [
             ffmpeg, "-y", "-i", str(actual_input),
@@ -248,7 +260,7 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
                     progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
                     output_size = output_path.stat().st_size if output_path.exists() else 0
                     elapsed = time.monotonic() - encode_started
-                    await safe_edit(status, _compression_status(progress, elapsed, output_size, encoder, crf))
+                    await safe_edit(status, _compression_status(progress, elapsed, output_size, encoder, crf, original_info))
 
         return_code = await process.wait()
         if return_code != 0:
