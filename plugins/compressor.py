@@ -390,15 +390,15 @@ async def cmd_compress(client, msg: Message):
 
     report = await client.send_message(
         msg.chat.id,
-        f"📦 **Batch compression started**\\nSelected: {len(videos)}/{count}\\nOrder: oldest to newest"
+        f"📦 **Batch compression started**\nSelected: {len(videos)}/{count}\nOrder: oldest to newest"
     )
     completed = 0
     for index, source in enumerate(videos, 1):
-        await safe_edit(report, f"📦 **Batch compression**\\n\\nProcessing: {index}/{len(videos)}\\nCompleted: {completed}/{len(videos)}")
+        await safe_edit(report, f"📦 **Batch compression**\n\nProcessing: {index}/{len(videos)}\nCompleted: {completed}/{len(videos)}")
         await _compress_single(client, _BatchMessage(msg, source))
         completed += 1
 
     await safe_edit(
         report,
-        f"✅ **Batch processing finished**\\n\\nRequested: {count}\\nSelected: {len(videos)}\\nProcessed: {completed}"
+        f"✅ **Batch processing finished**\n\nRequested: {count}\nSelected: {len(videos)}\nProcessed: {completed}"
     )
