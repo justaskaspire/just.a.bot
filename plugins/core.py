@@ -256,7 +256,8 @@ async def cmd_info(client, msg: Message):
         try:
             target = await client.get_users(args[1].strip())
         except Exception as exc:
-            await msg.edit(f"❌ **Error:** {exc}")
+            result = await msg.edit(f"❌ **Error:** {exc}")
+            schedule_message_delete(result)
             return
     else:
         target = await client.get_me()
@@ -291,9 +292,10 @@ async def cmd_clear_storage(client, msg: Message):
     """Delete all contents of temp/ only when no tracked operation is active."""
     active_phase = get_phase(client.me.id)
     if active_phase:
-        await msg.edit(
+        result = await msg.edit(
             f"⚠️ Cleanup paused: an operation is currently {active_phase}. Try again when it finishes."
         )
+        schedule_message_delete(result, delay=60)
         return
 
     deleted_files = deleted_dirs = freed_bytes = errors = 0
@@ -323,12 +325,14 @@ async def cmd_clear_storage(client, msg: Message):
                     deleted_dirs += 1
             except OSError:
                 errors += 1
-        await msg.edit(
+        result = await msg.edit(
             "🧹 **Temporary storage cleared**\n\n"
             f"Files removed: {deleted_files}\nFolders removed: {deleted_dirs}\n"
             f"Space freed: {fmt_bytes(freed_bytes)}\n"
             "Scope: every item inside temp/ (regardless of age).\n"
             f"Errors: {errors}"
         )
+        schedule_message_delete(result, delay=60)
     except OSError as exc:
-        await msg.edit(f"❌ Could not clear temporary storage: {str(exc)[:250]}")
+        result = await msg.edit(f"❌ Could not clear temporary storage: {str(exc)[:250]}")
+        schedule_message_delete(result, delay=60)
