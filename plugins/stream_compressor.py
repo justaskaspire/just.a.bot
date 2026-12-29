@@ -11,7 +11,7 @@ from pyrogram.types import Message
 from bot import app
 from config import Config
 from utils.jobs import jobs_job
-from utils.helpers import get_media_info
+from utils.helpers import get_media_info, safe_filename
 from utils.cancel_state import OperationCancelled, clear, is_cancelled, set_phase, start_phase
 from utils.progress import fmt_bytes, fmt_eta, make_bar, progress_cb, safe_edit
 from compression_profile import get_video_encoder_settings, build_video_filter
@@ -155,6 +155,7 @@ async def cmd_streamcompress(client, msg: Message):
     work_dir = TEMP / f"streamcompress_{msg.id}"
     work_dir.mkdir(parents=True, exist_ok=True)
     output_path = work_dir / "stream-compressed.mp4"
+    output_file_name = safe_filename(Path(media.get("name") or "video").stem) + ".mp4"
     status = await client.send_message(dest, "🌊 Connecting to Telegram media stream...")
     process = None
     producer = None
@@ -322,6 +323,7 @@ async def cmd_streamcompress(client, msg: Message):
         has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
         sent = await client.send_video(
             dest, str(output_path),
+            file_name=output_file_name,
             thumb=str(thumb_path) if has_thumb else None,
             caption=(f"✅ **Compressed by just.a.bot**\n\n"
                      f"📦 Size: {fmt_bytes(downloaded)} → {fmt_bytes(output_size)}\n"
