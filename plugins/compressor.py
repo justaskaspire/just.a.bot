@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psutil
 from pyrogram import filters
-from pyrogram.types import Message
+from pyrogram.types import InputMediaVideo, Message
 
 from bot import app
 from utils.jobs import jobs_job
@@ -131,7 +131,7 @@ def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=2
     )
 
 
-async def _compress_single(client, msg: Message):
+async def _compress_single(client, msg: Message, batch_results=None, batch_dir=None):
     source = msg.reply_to_message
     dest = msg.chat.id
 
@@ -270,7 +270,7 @@ async def _compress_single(client, msg: Message):
                 f"New encode: {fmt_bytes(compressed_size)}\n"
                 "The new file is not smaller, so I kept the original instead."
             )
-            return
+            return "unchanged"
         await safe_edit(status, f"⚙️ **Compression complete**\n{make_bar(100)} **100.0%**")
         set_phase(user_id, "uploading")
         await safe_edit(status, 
@@ -281,8 +281,23 @@ async def _compress_single(client, msg: Message):
         processing_time = time.monotonic() - job_started
         thumb_path = work_dir / "thumbnail.jpg"
         has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
-        sent = await client.send_video(
-            dest, str(output_path),
+        if batch_results is not None:
+            batch_output = Path(batch_dir) / f"{len(batch_results) + 1:03d}_{output_file_name}"
+            shutil.copy2(output_path, batch_output)
+            batch_results.append({
+                "path": batch_output,
+                "caption": (f"📦 {output_file_name}\n"
+                            f"Size: {fmt_bytes(actual_size)} → {fmt_bytes(compressed_size)}\n"
+                            f"{_savings_text(actual_size, compressed_size)}\n"
+                            f"Original: {_media_line(original_info)}\n"
+                            f"Compressed: {_media_line(output_info)}\n"
+                            f"Duration: {_format_duration(duration)} · Processing: {_format_duration(processing_time)} · CRF {crf}"),
+            })
+            await safe_edit(status, "✅ Added to the batch. Preparing the next video...")
+            sent = True
+        else:
+            sent = await client.send_video(
+                dest, str(output_path),
             file_name=output_file_name,
             thumb=str(thumb_path) if has_thumb else None,
             duration=int(round(output_info.get("duration") or duration)),
@@ -306,6 +321,7 @@ async def _compress_single(client, msg: Message):
         if sent is None:
             raise RuntimeError("Telegram did not complete the upload.")
         await status.delete()
+        return "success"
 
     except OperationCancelled:
         if process and process.returncode is None:
@@ -320,6 +336,7 @@ async def _compress_single(client, msg: Message):
             await safe_edit(status, f"❌ Compression failed: `{str(e)[:250]}`")
         except Exception:
             pass
+        return "failed"
     finally:
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
@@ -389,22 +406,61 @@ async def cmd_compress(client, msg: Message):
         await client.send_message(msg.chat.id, "❌ No eligible videos found before this command.")
         return
 
+    batch_dir = TEMP / f"batch_{msg.id}"
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    batch_results = []
+    succeeded = unchanged = failed = 0
+    stopped = False
     report = await client.send_message(
         msg.chat.id,
-        f"📦 **Batch compression started**\nSelected: {len(videos)}/{count}\nOrder: oldest to newest"
+        f"📦 **Batch compression started**\nSelected: {len(videos)}/{count}\nPreparing grouped delivery..."
     )
-    completed = 0
-    stopped = False
-    for index, source in enumerate(videos, 1):
-        await safe_edit(report, f"📦 **Batch compression**\n\nProcessing: {index}/{len(videos)}\nCompleted: {completed}/{len(videos)}")
-        result = await _compress_single(client, _BatchMessage(msg, source))
-        if result == "cancelled":
-            stopped = True
-            break
-        completed += 1
+    try:
+        for index, source in enumerate(videos, 1):
+            await safe_edit(
+                report,
+                f"📦 **Batch compression**\n\nProcessing: {index}/{len(videos)}\nCompressed: {succeeded}\nUnchanged: {unchanged}\nFailed: {failed}"
+            )
+            result = await _compress_single(
+                client, _BatchMessage(msg, source), batch_results, batch_dir
+            )
+            if result == "cancelled":
+                stopped = True
+                break
+            if result == "success":
+                succeeded += 1
+            elif result == "unchanged":
+                unchanged += 1
+            elif result == "failed":
+                failed += 1
 
-    title = "🛑 **Batch stopped**" if stopped else "✅ **Batch processing finished**"
-    await safe_edit(
-        report,
-        f"{title}\n\nRequested: {count}\nSelected: {len(videos)}\nProcessed: {completed}"
-    )
+        delivered = 0
+        for start in range(0, len(batch_results), 10):
+            chunk = batch_results[start:start + 10]
+            group = [
+                InputMediaVideo(media=str(item["path"]), supports_streaming=True)
+                for item in chunk
+            ]
+            delivered += len(await client.send_media_group(msg.chat.id, group))
+
+        total_original = sum(item["original_size"] for item in batch_results)
+        total_output = sum(item["output_size"] for item in batch_results)
+        total_saved = max(0, total_original - total_output)
+        percent = total_saved / total_original * 100 if total_original else 0
+        total_time = sum(item["processing_time"] for item in batch_results)
+        title = "🛑 **Batch stopped**" if stopped else "✅ **Batch finished**"
+        lines = [
+            title, "",
+            f"📦 Delivered: {delivered}/{len(batch_results)} videos",
+            f"⏭️ Unchanged: {unchanged}",
+            f"❌ Failed: {failed}",
+            f"💾 Total size: {fmt_bytes(total_original)} → {fmt_bytes(total_output)}",
+            f"📉 Total saved: {fmt_bytes(total_saved)} ({percent:.1f}%)",
+            f"⏱️ Total processing time: {_format_duration(total_time)}",
+            "", "📋 **Full video details**",
+        ]
+        for index, item in enumerate(batch_results, 1):
+            lines.extend([f"{index}. {item['caption']}", ""])
+        await safe_edit(report, "\n".join(lines)[:4000])
+    finally:
+        shutil.rmtree(batch_dir, ignore_errors=True)
