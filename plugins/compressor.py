@@ -17,7 +17,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info, safe_filename
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
-from utils.message_cleanup import schedule_message_delete
+from utils.message_cleanup import edit_and_schedule, schedule_message_delete
 from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
@@ -402,11 +402,11 @@ async def cmd_compress(client, msg: Message):
     count = None
     if len(parts) > 1:
         if len(parts) != 2 or not parts[1].isdigit():
-            await msg.edit(f"Usage: {P}compress <number>, or reply to one video with {P}compress.")
+            await edit_and_schedule(msg,f"Usage: {P}compress <number>, or reply to one video with {P}compress.")
             return
         count = int(parts[1])
         if not 1 <= count <= 100:
-            await msg.edit("Choose a batch size from 1 to 100.")
+            await edit_and_schedule(msg,"Choose a batch size from 1 to 100.")
             return
 
     if count is None:
@@ -415,7 +415,7 @@ async def cmd_compress(client, msg: Message):
         return
 
     if msg.chat.id != client.me.id:
-        await msg.edit("For batch compression, send the videos and this command in Saved Messages.")
+        await edit_and_schedule(msg,"For batch compression, send the videos and this command in Saved Messages.")
         return
 
     await msg.delete()
@@ -494,4 +494,5 @@ async def cmd_compress(client, msg: Message):
             lines.extend([f"{index}. {item['caption']}", ""])
         await safe_edit(report, "\n".join(lines)[:4000])
     finally:
+        schedule_message_delete(report, delay=3 * 60 * 60)
         shutil.rmtree(batch_dir, ignore_errors=True)
