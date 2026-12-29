@@ -202,7 +202,7 @@ def _initial_status(size: int, fname: str = "") -> str:
     name_line = f"**{fname}**\n" if fname else ""
     return (
         f"{name_line}"
-        f"📥 Downloading video\n\n"
+        f"📥 Downloading video\n"
         f"{make_bar(0)} 0.0%\n\n"
         f"📦 0 B / {s}\n"
         f"⚡ Calculating speed · ETA calculating...\n\n"
@@ -215,7 +215,7 @@ def _upload_status(size: int, fname: str = "") -> str:
     name_line = f"**{fname}**\n" if fname else ""
     return (
         f"{name_line}"
-        f"📤 Uploading video\n\n"
+        f"📤 Uploading video\n"
         f"{make_bar(0)} 0.0%\n\n"
         f"📦 0 B / {s}\n"
         f"⚡ Calculating speed · ETA calculating...\n\n"
