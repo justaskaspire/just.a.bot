@@ -7,6 +7,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 from bot import app
 from config import Config
+from utils.message_cleanup import edit_and_schedule, schedule_message_delete
 from utils.cancel_state import request_cancel, clear, is_cancelled, OperationCancelled
 
 P = Config.CMD_PREFIX
@@ -61,7 +62,7 @@ def jobs_job(label):
         @wraps(handler)
         async def wrapped(client, msg: Message):
             if len(_waiting_jobs) >= _MAX_WAITING_JOBS:
-                await msg.reply_text(f"Jobs list is full ({_MAX_WAITING_JOBS} waiting jobs). Try again later.")
+                schedule_message_delete(await msg.reply_text(f"Jobs list is full ({_MAX_WAITING_JOBS} waiting jobs). Try again later."), delay=60)
                 return
             job = {"id": next(_ids), "label": label, "handler": handler,
                    "client": client, "message": msg, "status": "waiting"}
@@ -101,9 +102,9 @@ def cancel_active_and_pause():
 @app.on_message(filters.me & filters.command("cancel", prefixes=P))
 async def cancel_running_job(_, msg: Message):
     if cancel_active_and_pause():
-        await msg.edit("🛑 Cancellation requested for the running job. Waiting jobs are paused.")
+        await edit_and_schedule(msg,"🛑 Cancellation requested for the running job. Waiting jobs are paused.")
     else:
-        await msg.edit("There is no running job to cancel.")
+        await edit_and_schedule(msg,"There is no running job to cancel.")
 
 
 def _format_jobs():
@@ -123,7 +124,7 @@ def _format_jobs():
 
 @app.on_message(filters.me & filters.command("jobs", prefixes=P))
 async def jobs_status(_, msg: Message):
-    await msg.edit("📋 Media jobs\n\n" + _format_jobs())
+    await edit_and_schedule(msg,"📋 Media jobs\n\n" + _format_jobs())
 
 
 @app.on_message(filters.me & filters.command("pausejobs", prefixes=P))
@@ -131,7 +132,7 @@ async def pause_jobs(_, msg: Message):
     global _paused
     _paused = True
     _resume_event.clear()
-    await msg.edit("⏸ Jobs paused. The current job will finish; waiting jobs will not start.")
+    await edit_and_schedule(msg,"⏸ Jobs paused. The current job will finish; waiting jobs will not start.")
 
 
 @app.on_message(filters.me & filters.command("startjobs", prefixes=P))
@@ -139,7 +140,7 @@ async def resume_jobs(_, msg: Message):
     global _paused
     _paused = False
     _resume_event.set()
-    await msg.edit("▶️ Jobs resumed. Waiting jobs will continue in their original order.")
+    await edit_and_schedule(msg,"▶️ Jobs resumed. Waiting jobs will continue in their original order.")
     await _ensure_worker()
 
 
@@ -150,14 +151,14 @@ async def clear_jobs(_, msg: Message):
         job = _waiting_jobs.popleft()
         job["status"] = "cancelled"
         _history.appendleft(job)
-    await msg.edit(f"🧹 Removed {count} waiting job(s). The running job was not interrupted.")
+    await edit_and_schedule(msg,f"🧹 Removed {count} waiting job(s). The running job was not interrupted.")
 
 
 @app.on_message(filters.me & filters.command("canceljob", prefixes=P))
 async def cancel_waiting_job(_, msg: Message):
     parts = (msg.text or "").split(maxsplit=1)
     if len(parts) != 2 or not parts[1].isdigit():
-        await msg.edit(f"Usage: {P}canceljob <job_id>")
+        await edit_and_schedule(msg,f"Usage: {P}canceljob <job_id>")
         return
     job_id = int(parts[1])
     for job in list(_waiting_jobs):
@@ -165,6 +166,6 @@ async def cancel_waiting_job(_, msg: Message):
             _waiting_jobs.remove(job)
             job["status"] = "cancelled"
             _history.appendleft(job)
-            await msg.edit(f"🛑 Cancelled waiting job #{job_id}.")
+            await edit_and_schedule(msg,f"🛑 Cancelled waiting job #{job_id}.")
             return
-    await msg.edit("That job is not waiting. Use .cancel to stop the active operation.")
+    await edit_and_schedule(msg,"That job is not waiting. Use .cancel to stop the active operation.")
