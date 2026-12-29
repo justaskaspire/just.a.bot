@@ -17,6 +17,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info, safe_filename
 from utils.progress import fmt_bytes, progress_cb
+from utils.message_cleanup import schedule_message_delete
 
 P = Config.CMD_PREFIX
 TEMP = Path("temp")
@@ -304,5 +305,6 @@ async def cmd_cut(client, msg: Message):
         except Exception:
             pass
     finally:
+        schedule_message_delete(status, delay=3 * 60 * 60)
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
