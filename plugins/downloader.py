@@ -685,3 +685,6 @@ async def cmd_batch(client, msg: Message):
     except OperationCancelled:
       await status.edit(f"🛑 **Batch cancelled**\n\n**OK:** `{ok}`\n**Errors:** `{err}`\n**Total:** `{total}`")
       schedule_message_delete(status, delay=3 * 60 * 60)
+    except Exception as exc:
+      await status.edit(f"❌ **Batch download failed:** `{str(exc)[:500]}`")
+      schedule_message_delete(status, delay=3 * 60 * 60)
