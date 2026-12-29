@@ -383,5 +383,6 @@ async def cmd_screenshot(client, msg: Message):
         except Exception:
             pass
     finally:
+        schedule_message_delete(status, delay=3 * 60 * 60)
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
