@@ -84,14 +84,25 @@ async def _probe_video_info(ffprobe: str, path: Path) -> dict:
 
 
 def _format_duration(seconds: float) -> str:
-    total = int(seconds)
+    total = max(0, int(seconds))
     hours, remainder = divmod(total, 3600)
     minutes, secs = divmod(remainder, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}"
 
 
+def _format_elapsed(seconds: float) -> str:
+    total = max(0, int(seconds))
+    minutes, secs = divmod(total, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}h {minutes}m {secs}s"
+    if minutes:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"
+
+
 def _format_video_summary(
-    name: str, size: int, info: dict, images: list[Path]
+    name: str, size: int, info: dict, images: list[Path], elapsed: float
 ) -> str:
     duration = _format_duration(info["duration"])
     resolution = (
@@ -115,7 +126,8 @@ def _format_video_summary(
         "✨ Image quality: High (FFmpeg JPEG quality 3/31)\n"
         f"📦 Total screenshot size: {fmt_bytes(total_image_size)}\n"
         f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
-        f"🔢 Screenshots delivered: {len(images)}"
+        f"🔢 Screenshots delivered: {len(images)}\\n"
+        f"⏱ Total processing time: {_format_elapsed(elapsed)}"
     )
 
 
@@ -213,6 +225,7 @@ async def cmd_screenshot(client, msg: Message):
 
     await msg.delete()
     status = await client.send_message(dest, "⬇️ Downloading video for screenshots...")
+    job_started_at = time.monotonic()
     process = None
 
     try:
@@ -344,7 +357,10 @@ async def cmd_screenshot(client, msg: Message):
         await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
         await client.send_message(
             dest,
-            _format_video_summary(original_name, original_size, video_info, images),
+            _format_video_summary(
+                original_name, original_size, video_info, images,
+                time.monotonic() - job_started_at,
+            ),
         )
         await asyncio.sleep(4)
         await status.delete()
