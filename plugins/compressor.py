@@ -282,9 +282,11 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
         thumb_path = work_dir / "thumbnail.jpg"
         has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
         if batch_results is not None:
-            batch_output = Path(batch_dir) / f"{len(batch_results) + 1:03d}_{output_file_name}"
+            item_dir = Path(batch_dir) / f"{len(batch_results) + 1:03d}"
+            item_dir.mkdir(parents=True, exist_ok=True)
+            batch_output = item_dir / output_file_name
             shutil.copy2(output_path, batch_output)
-            batch_thumb = Path(batch_dir) / f"{len(batch_results) + 1:03d}_thumb.jpg"
+            batch_thumb = item_dir / "thumbnail.jpg"
             if has_thumb:
                 shutil.copy2(thumb_path, batch_thumb)
             batch_results.append({
@@ -302,7 +304,8 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
                             f"Size: {fmt_bytes(actual_size)} → {fmt_bytes(compressed_size)}\n"
                             f"{_savings_text(actual_size, compressed_size)}\n"
                             f"Original: {_media_line(original_info)}\n"
-                            f"Compressed: {_media_line(output_info)}\n"
+                            f"Original: {_media_line(original_info)} · Audio: {original_info.get('audio_codec', 'unknown')} {_rate_text(original_info.get('audio_bitrate', 0))}\n"
+                            f"Compressed: {_media_line(output_info)} · Audio: {output_info.get('audio_codec', 'unknown')} {_rate_text(output_info.get('audio_bitrate', 0))}\n"
                             f"Duration: {_format_duration(duration)} · Processing: {_format_duration(processing_time)} · CRF {crf}"),
             })
             await safe_edit(status, "✅ Added to the batch. Preparing the next video...")
@@ -449,15 +452,24 @@ async def cmd_compress(client, msg: Message):
         delivered = 0
         for start in range(0, len(batch_results), 10):
             chunk = batch_results[start:start + 10]
-            group = [
-                InputMediaVideo(
-                    media=str(item["path"]),
+            if len(chunk) == 1:
+                item = chunk[0]
+                sent_item = await client.send_video(
+                    msg.chat.id, str(item["path"]), file_name=item["name"],
                     thumb=str(item["thumb"]) if item["thumb"] else None,
                     supports_streaming=True,
                 )
-                for item in chunk
-            ]
-            delivered += len(await client.send_media_group(msg.chat.id, group))
+                delivered += 1 if sent_item else 0
+            else:
+                group = [
+                    InputMediaVideo(
+                        media=str(item["path"]),
+                        thumb=str(item["thumb"]) if item["thumb"] else None,
+                        supports_streaming=True,
+                    )
+                    for item in chunk
+                ]
+                delivered += len(await client.send_media_group(msg.chat.id, group))
 
         total_original = sum(item["original_size"] for item in batch_results)
         total_output = sum(item["output_size"] for item in batch_results)
