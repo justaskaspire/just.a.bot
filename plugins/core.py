@@ -199,7 +199,7 @@ async def _system_report():
     process_ram_text = fmt_bytes(process_ram) if process_ram is not None else "Unavailable"
 
     return (
-        "**JUSTABOT RESOURCE STATUS — SNAPSHOT**\n"
+        "🎆 **JUSTABOT 2027 · RESOURCE STATUS**\n"
         f"\n**🖥 CPU (CONTAINER)**\nUsage: {cpu_text}\nQuota: {cpu_limit_text}\n"
         f"\n**🧠 RAM (CONTAINER)**\n{ram_text}\n"
         f"\n**💾 DISK (FILESYSTEM)**\n{disk_text}\n"
