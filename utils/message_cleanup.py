@@ -15,3 +15,10 @@ def schedule_message_delete(message, delay=3 * 60 * 60):
             logger.debug("Could not auto-delete message %s: %s", getattr(message, "id", "?"), exc)
 
     asyncio.create_task(_delete_later())
+
+
+async def edit_and_schedule(message, *args, delay=60, **kwargs):
+    """Edit a command response and schedule that response for deletion."""
+    result = await message.edit(*args, **kwargs)
+    schedule_message_delete(result, delay=delay)
+    return result
