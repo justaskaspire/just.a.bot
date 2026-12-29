@@ -17,6 +17,7 @@ from utils.cancel_state import (
 )
 from utils.helpers import get_media_info, safe_filename
 from utils.progress import fmt_bytes, fmt_eta, progress_cb, make_bar, safe_edit
+from utils.message_cleanup import schedule_message_delete
 from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
@@ -354,6 +355,7 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
             pass
         return "failed"
     finally:
+        schedule_message_delete(status, delay=3 * 60 * 60)
         clear(user_id)
         shutil.rmtree(work_dir, ignore_errors=True)
 
