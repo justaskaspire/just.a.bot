@@ -69,7 +69,7 @@ def jobs_job(label):
             _waiting_jobs.append(job)
             position = len(_waiting_jobs) + (1 if _active else 0)
             notice = await msg.reply_text(
-                f"🕒 Added to jobs list\nJob: #{job['id']} — {label}\n"
+                f"🎆 Added to the 2027 jobs queue\nJob: #{job['id']} — {label}\n"
                 f"Position: {position}\nOnly one heavy job runs at a time. "
                 f"Use {P}jobs to check."
             )
@@ -121,7 +121,7 @@ def _format_jobs():
 
 @app.on_message(filters.me & filters.command("jobs", prefixes=P))
 async def jobs_status(_, msg: Message):
-    await edit_and_schedule(msg,"📋 Media jobs\n\n" + _format_jobs())
+    await edit_and_schedule(msg,"🎆 just.a.bot · 2027\n📋 Media jobs\n\n" + _format_jobs())
 
 
 @app.on_message(filters.me & filters.command("pausejobs", prefixes=P))
