@@ -293,7 +293,7 @@ async def cmd_search(client, msg: Message):
             target_value = "me"
         target_chat = await client.get_chat(target_value) if target_value else None
         from_user = opts.get("from")
-        await edit_and_schedule(msg,"🔎 Searching Telegram…")
+        await msg.edit("🔎 Searching Telegram…")
         found = []
         indexed = []
         if target_chat:
