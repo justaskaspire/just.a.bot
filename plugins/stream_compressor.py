@@ -151,7 +151,7 @@ async def cmd_streamcompress(client, msg: Message):
     work_dir.mkdir(parents=True, exist_ok=True)
     output_path = work_dir / "stream-compressed.mp4"
     output_file_name = safe_filename(Path(media.get("name") or "video").stem) + ".mp4"
-    status = await send_and_schedule(client,dest, "🌊 Connecting to Telegram media stream...")
+    status = await client.send_message(dest, "🌊 Connecting to Telegram media stream...")
     process = None
     producer = None
     downloaded = 0
