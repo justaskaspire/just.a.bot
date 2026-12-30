@@ -273,26 +273,60 @@ async def cmd_streamcompress(client, msg: Message):
             process = await asyncio.create_subprocess_exec(
                 *fallback_args,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
             )
-            fallback_stderr = b""
+            # Drain stderr concurrently so FFmpeg cannot block on a full pipe.
+            stderr_task = asyncio.create_task(process.stderr.read())
+            fallback_started = time.monotonic()
+            last_output = fallback_started
+            last_edit = 0.0
+            fallback_stalled = False
             while True:
                 if is_cancelled(user_id):
                     process.terminate()
                     await process.wait()
+                    await asyncio.gather(stderr_task, return_exceptions=True)
                     raise OperationCancelled()
                 try:
                     line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
                 except asyncio.TimeoutError:
+                    if time.monotonic() - last_output > 180:
+                        fallback_stalled = True
+                        process.kill()
+                        await process.wait()
+                        break
                     continue
                 if not line:
                     break
+
+                last_output = time.monotonic()
+                if line.startswith(b"out_time_ms="):
+                    try:
+                        out_us = int(line.decode().strip().split("=", 1)[1] or 0)
+                    except (ValueError, IndexError):
+                        out_us = 0
+                    progress = min(99.9, out_us / (duration * 10000)) if duration > 0 else 0.0
+                    now = time.monotonic()
+                    if now - last_edit >= 3:
+                        last_edit = now
+                        elapsed = now - started
+                        out_size = output_path.stat().st_size if output_path.exists() else 0
+                        await safe_edit(
+                            status,
+                            _status(progress, elapsed, out_size, downloaded, total, encoder, crf),
+                        )
+
             await process.wait()
+            fallback_stderr = await stderr_task
+            if fallback_stalled:
+                raise RuntimeError(
+                    "FFmpeg fallback encoding stalled for 3 minutes without progress."
+                )
             if process.returncode != 0:
                 detail = fallback_stderr.decode(errors="replace").strip()
                 raise RuntimeError(
                     "FFmpeg could not process this MP4 even with a seekable input"
-                    + (f": {detail[:220]}" if detail else ".")
+                    + (f": {detail[-220:]}" if detail else ".")
                 )
             downloaded = input_path.stat().st_size
         if not output_path.exists() or output_path.stat().st_size == 0:
