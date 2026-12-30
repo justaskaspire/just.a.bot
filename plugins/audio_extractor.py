@@ -150,7 +150,7 @@ async def cmd_extract_audio(client, msg: Message):
     input_suffix = Path(media.get("name") or "").suffix or ".mp4"
     input_path = work_dir / f"original{input_suffix}"
     output_path = work_dir / f"extracted.{fmt}"
-    status = await send_and_schedule(client,dest, "⬇️ Downloading video...")
+    status = await client.send_message(dest, "⬇️ Downloading video...")
     start_phase(user_id, "downloading")
     process = None
 
