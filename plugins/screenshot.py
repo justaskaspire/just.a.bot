@@ -248,6 +248,36 @@ def _create_contact_sheets(images: list[Path], timestamps: list[float], output_d
         sheet.close()
     return columns, rows, results
 
+
+def _create_legacy_contact_sheet(images: list[Path], timestamps: list[float], output: Path):
+    """Preserve the original JPEG contact-sheet behavior for 2–30 frames."""
+    sheet = _build_contact_sheet(images, timestamps)
+    try:
+        scales = [1.0, 0.85, 0.75, 0.65, 0.55, 0.45, 0.4]
+        for scale in scales:
+            candidate = sheet if scale == 1.0 else sheet.resize(
+                (max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))),
+                Image.Resampling.LANCZOS,
+            )
+            try:
+                for quality in (100, 98, 96, 94, 92):
+                    candidate.save(output, "JPEG", quality=quality, subsampling=0, optimize=True)
+                    if output.stat().st_size <= 9 * 1024 * 1024:
+                        return {
+                            "path": output,
+                            "size": output.stat().st_size,
+                            "quality": quality,
+                            "scale": scale,
+                            "dimensions": candidate.size,
+                        }
+            finally:
+                if candidate is not sheet:
+                    candidate.close()
+        raise RuntimeError("The JPEG contact sheet could not fit within the original 9 MiB limit.")
+    finally:
+        sheet.close()
+
+
 def _frame_times(duration: float, count: int):
     # Keep frames away from the very first/last instant, where some videos
     # may contain black frames or incomplete transitions.
@@ -443,70 +473,147 @@ async def cmd_screenshot(client, msg: Message):
             raise OperationCancelled()
 
         set_phase(user_id, "uploading")
-
-        set_phase(user_id, "building contact sheets")
-        await status.edit(f"🧩 Building four contact-sheet formats from {len(images)} screenshot(s)...")
-        columns, rows, sheet_results = await asyncio.to_thread(
-            _create_contact_sheets, images, timestamps, work_dir
-        )
-        if is_cancelled(user_id):
-            raise OperationCancelled()
-
         delivered = []
-        for result in sheet_results:
-            if is_cancelled(user_id):
-                raise OperationCancelled()
-            image_format = result["format"]
-            sheet_path = result["path"]
-            sheet_size = result["size"]
-            quality = result["quality"]
-            scale = result["scale"]
-            dimensions = result["dimensions"]
-            caption = (
-                f"🧩 {image_format} contact sheet · {len(images)} frames\n"
-                f"📦 {fmt_bytes(sheet_size)} / 3 MiB maximum\n"
-                f"✨ Quality: {quality}\n"
-                f"📐 Sheet dimensions: {dimensions[0]}×{dimensions[1]} ({int(scale * 100)}% scale)\n"
-                f"Grid: {columns} columns × {rows} rows\n"
-                "Every frame includes its timestamp and number."
-            )
-            await status.edit(
-                f"⬆️ Uploading {image_format} contact sheet ({len(delivered) + 1}/4)...\n"
-                f"📦 {fmt_bytes(sheet_size)} / 3 MiB"
-            )
+
+        if len(images) == 1:
+            # Original single-frame behavior: upload the full-resolution PNG.
+            image_path = images[0]
+            await status.edit("⬆️ Uploading full-quality PNG screenshot...")
             sent = await client.send_document(
-                dest, str(sheet_path),
-                file_name=f"screenshot_contact_sheet.{image_format.lower()}",
-                caption=caption,
+                dest, str(image_path),
+                file_name="screenshot.png",
+                caption=f"📸 Screenshot · {timestamps[0]:.2f}s",
                 progress=progress_cb,
                 progress_args=(status, time.time(), [0.0], "Upload",
-                               f"{image_format} contact sheet", user_id, client),
+                               "PNG screenshot", user_id, client),
             )
             if sent is None:
-                raise RuntimeError(f"Telegram did not complete the {image_format} contact-sheet upload.")
-            delivered.append(result)
+                raise RuntimeError("Telegram did not complete the PNG screenshot upload.")
+            output_description = "One full-resolution PNG screenshot."
+        elif len(images) <= 30:
+            # Keep the established compact JPEG output for 2–30 frames.
+            set_phase(user_id, "building contact sheet")
+            await status.edit("🧩 Building the original JPEG contact sheet...")
+            legacy_result = await asyncio.to_thread(
+                _create_legacy_contact_sheet, images, timestamps,
+                work_dir / "contact_sheet.jpg",
+            )
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            await status.edit(
+                f"⬆️ Uploading JPEG contact sheet...\\n"
+                f"📦 {fmt_bytes(legacy_result['size'])}"
+            )
+            if legacy_result["size"] <= 9 * 1024 * 1024:
+                sent = await client.send_photo(
+                    dest, str(legacy_result["path"]),
+                    caption=(
+                        f"🧩 JPEG contact sheet · {len(images)} frames\\n"
+                        f"📦 {fmt_bytes(legacy_result['size'])}\\n"
+                        f"✨ Quality: {legacy_result['quality']}\\n"
+                        f"📐 {legacy_result['dimensions'][0]}×{legacy_result['dimensions'][1]} "
+                        f"({int(legacy_result['scale'] * 100)}% scale)"
+                    ),
+                    progress=progress_cb,
+                    progress_args=(status, time.time(), [0.0], "Upload",
+                                   "JPEG contact sheet", user_id, client),
+                )
+            else:
+                sent = await client.send_document(
+                    dest, str(legacy_result["path"]),
+                    file_name="screenshot_contact_sheet.jpg",
+                    caption=f"🧩 JPEG contact sheet · {len(images)} frames",
+                    progress=progress_cb,
+                    progress_args=(status, time.time(), [0.0], "Upload",
+                                   "JPEG contact sheet", user_id, client),
+                )
+            if sent is None:
+                raise RuntimeError("Telegram did not complete the JPEG contact-sheet upload.")
+            delivered.append(legacy_result)
+            output_description = (
+                f"One JPEG contact sheet, {fmt_bytes(legacy_result['size'])}, "
+                f"quality {legacy_result['quality']}."
+            )
+        else:
+            # The four-format, 3 MiB comparison applies only to 31+ frames.
+            set_phase(user_id, "building contact sheets")
+            await status.edit(
+                f"🧩 Building four contact-sheet formats from {len(images)} screenshots..."
+            )
+            columns, rows, sheet_results = await asyncio.to_thread(
+                _create_contact_sheets, images, timestamps, work_dir
+            )
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+
+            for result in sheet_results:
+                if is_cancelled(user_id):
+                    raise OperationCancelled()
+                image_format = result["format"]
+                sheet_path = result["path"]
+                sheet_size = result["size"]
+                quality = result["quality"]
+                scale = result["scale"]
+                dimensions = result["dimensions"]
+                caption = (
+                    f"🧩 {image_format} contact sheet · {len(images)} frames\\n"
+                    f"📦 {fmt_bytes(sheet_size)} / 3 MiB maximum\\n"
+                    f"✨ Quality: {quality}\\n"
+                    f"📐 Sheet dimensions: {dimensions[0]}×{dimensions[1]} "
+                    f"({int(scale * 100)}% scale)\\n"
+                    f"Grid: {columns} columns × {rows} rows\\n"
+                    "Every frame includes its timestamp and number."
+                )
+                await status.edit(
+                    f"⬆️ Uploading {image_format} contact sheet "
+                    f"({len(delivered) + 1}/4)...\\n"
+                    f"📦 {fmt_bytes(sheet_size)} / 3 MiB"
+                )
+                sent = await client.send_document(
+                    dest, str(sheet_path),
+                    file_name=f"screenshot_contact_sheet.{image_format.lower()}",
+                    caption=caption,
+                    progress=progress_cb,
+                    progress_args=(status, time.time(), [0.0], "Upload",
+                                   f"{image_format} contact sheet", user_id, client),
+                )
+                if sent is None:
+                    raise RuntimeError(
+                        f"Telegram did not complete the {image_format} contact-sheet upload."
+                    )
+                delivered.append(result)
+            output_description = "Four comparison contact sheets, each capped at 3 MiB."
 
         await status.edit(
-            f"✅ Done! Generated {len(images)} screenshot(s) in "
-            f"{'one contact sheet' if len(images) > 1 else 'one image'}."
+            f"✅ Done! Generated {len(images)} screenshot(s).\\n{output_description}"
         )
 
         summary_text = _format_video_summary(
             original_name, original_size, video_info, images,
             time.monotonic() - job_started_at,
         )
-
-        summary_text += (
-            f"\n🧩 Contact sheet grid: {columns} columns × {rows} rows"
-            "\n📨 Contact sheets delivered: 4"
-            "\n📏 Maximum size per contact sheet: 3 MiB"
-            "\n📊 Format comparison:"
-            + "".join(
-                f"\n• {item['format']}: {fmt_bytes(item['size'])}, "
-                f"quality {item['quality']}, {int(item['scale'] * 100)}% scale"
-                for item in delivered
+        if len(images) == 1:
+            summary_text += "\\n📨 Output: One original full-resolution PNG."
+        elif len(images) <= 30:
+            summary_text += (
+                f"\\n📨 Output: One JPEG contact sheet"
+                f"\\n📦 Contact sheet size: {fmt_bytes(delivered[0]['size'])}"
+                f"\\n✨ JPEG quality: {delivered[0]['quality']}"
+                f"\\n📐 Sheet dimensions: {delivered[0]['dimensions'][0]}×"
+                f"{delivered[0]['dimensions'][1]}"
             )
-        )
+        else:
+            summary_text += (
+                f"\\n🧩 Contact sheet grid: {columns} columns × {rows} rows"
+                "\\n📨 Contact sheets delivered: 4"
+                "\\n📏 Maximum size per contact sheet: 3 MiB"
+                "\\n📊 Format comparison:"
+                + "".join(
+                    f"\\n• {item['format']}: {fmt_bytes(item['size'])}, "
+                    f"quality {item['quality']}, {int(item['scale'] * 100)}% scale"
+                    for item in delivered
+                )
+            )
         summary = await client.send_message(dest, summary_text)
         schedule_message_delete(summary)
         await asyncio.sleep(4)
