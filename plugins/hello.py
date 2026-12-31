@@ -47,7 +47,7 @@ HELP_TEXT = """
 
 ━━━━━━━━━━━━━━━━━━━━
 🎬 VIDEO TOOLS
-🔹 <code>{p}compress</code> — Compress one video or a batch.
+🔹 <code>{p}cp</code> — Compress one video or a batch.
 🔹 <code>{p}sc</code> — Stream a Telegram video into FFmpeg.
 🔹 <code>{p}cut</code> — Extract a section using start and end times.
 🔹 <code>{p}split</code> — Split a video into clips.
