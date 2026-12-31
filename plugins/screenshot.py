@@ -1,5 +1,6 @@
 """Extract one or more still frames from a replied-to video using system FFmpeg."""
 import asyncio
+import io
 import json
 import math
 import re
@@ -180,59 +181,74 @@ def _build_contact_sheet(images: list[Path], timestamps: list[float]) -> Image.I
     return sheet
 
 
+def _save_png_under_limit(image: Image.Image, output: Path, max_bytes: int) -> dict:
+    """Find the largest practical PNG dimensions that fit the byte limit.
+
+    Keep each candidate in memory. This prevents a later oversized attempt
+    from overwriting the best valid output file.
+    """
+    best_payload = None
+    best_scale = None
+    best_dimensions = None
+    low, high = 0.005, 1.0
+
+    for _ in range(28):
+        scale = (low + high) / 2
+        dimensions = (
+            max(1, int(image.width * scale)),
+            max(1, int(image.height * scale)),
+        )
+        candidate = image if dimensions == image.size else image.resize(
+            dimensions, Image.Resampling.LANCZOS
+        )
+        try:
+            buffer = io.BytesIO()
+            candidate.save(buffer, "PNG", optimize=True, compress_level=9)
+            payload = buffer.getvalue()
+        finally:
+            if candidate is not image:
+                candidate.close()
+
+        if len(payload) <= max_bytes:
+            best_payload = payload
+            best_scale = scale
+            best_dimensions = dimensions
+            low = scale
+        else:
+            high = scale
+
+        if high - low < 0.00001:
+            break
+
+    if best_payload is None:
+        raise RuntimeError(
+            f"PNG image could not fit within the {max_bytes // 1024} KB limit, "
+            "even after reducing its dimensions."
+        )
+
+    output.write_bytes(best_payload)
+    return {
+        "path": output,
+        "format": "PNG",
+        "size": len(best_payload),
+        "quality": "Lossless",
+        "scale": best_scale,
+        "dimensions": best_dimensions,
+    }
+
+
 def _create_png_contact_sheet(
     images: list[Path], timestamps: list[float], output: Path,
     max_bytes: int,
 ) -> dict:
-    """Create a lossless PNG contact sheet within the request's byte limit.
-
-    If the full-size sheet exceeds the limit, reduce its pixel dimensions.
-    The PNG encoding remains lossless at the resulting dimensions.
-    """
+    """Create a PNG contact sheet within the request's byte limit."""
     sheet = _build_contact_sheet(images, timestamps)
     columns = min(15, max(1, math.ceil(math.sqrt(len(images)))))
     rows = math.ceil(len(images) / columns)
-    best = None
     try:
-        low, high = 0.02, 1.0
-        for _ in range(18):
-            scale = high if best is None else (low + high) / 2
-            if best is None:
-                scale = 1.0
-            candidate = sheet if scale == 1.0 else sheet.resize(
-                (max(1, int(sheet.width * scale)),
-                 max(1, int(sheet.height * scale))),
-                Image.Resampling.LANCZOS,
-            )
-            try:
-                candidate.save(output, "PNG", optimize=True, compress_level=9)
-                size = output.stat().st_size
-                if size <= max_bytes:
-                    best = {
-                        "path": output,
-                        "format": "PNG",
-                        "size": size,
-                        "quality": "Lossless",
-                        "scale": scale,
-                        "dimensions": candidate.size,
-                        "columns": columns,
-                        "rows": rows,
-                    }
-                    low = scale
-                else:
-                    high = scale
-            finally:
-                if candidate is not sheet:
-                    candidate.close()
-            if best is None and high <= 0.02:
-                break
-            if best is not None and high - low < 0.0001:
-                break
-        if best is None:
-            raise RuntimeError(
-                f"PNG contact sheet could not fit within the {max_bytes // 1024} KB limit."
-            )
-        return best
+        result = _save_png_under_limit(sheet, output, max_bytes)
+        result.update({"columns": columns, "rows": rows})
+        return result
     finally:
         sheet.close()
 
@@ -442,37 +458,9 @@ async def cmd_screenshot(client, msg: Message):
             image_path = images[0]
             with Image.open(image_path) as source_image:
                 frame = source_image.convert("RGB")
-            best_scale = None
             try:
-                low, high = 0.02, 1.0
-                best_size = None
-                for _ in range(20):
-                    scale = high if best_scale is None else (low + high) / 2
-                    if best_scale is None:
-                        scale = 1.0
-                    candidate = frame if scale == 1.0 else frame.resize(
-                        (max(1, int(frame.width * scale)),
-                         max(1, int(frame.height * scale))),
-                        Image.Resampling.LANCZOS,
-                    )
-                    try:
-                        candidate.save(image_path, "PNG", optimize=True, compress_level=9)
-                        size_now = image_path.stat().st_size
-                        if size_now <= single_limit:
-                            best_scale = scale
-                            best_size = size_now
-                            low = scale
-                        else:
-                            high = scale
-                    finally:
-                        if candidate is not frame:
-                            candidate.close()
-                    if best_scale is not None and high - low < 0.0001:
-                        break
-                    if best_scale is None and high <= 0.02:
-                        break
-                if best_scale is None:
-                    raise RuntimeError("PNG screenshot could not fit within the 100 KB limit.")
+                single_result = _save_png_under_limit(frame, image_path, single_limit)
+                best_size = single_result["size"]
             finally:
                 frame.close()
 
