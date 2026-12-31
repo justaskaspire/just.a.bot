@@ -160,7 +160,7 @@ def _create_contact_sheet(images: list[Path], timestamps: list[float], output: P
                        fill=(38, 42, 49))
         draw.text((x + 8, y + image_height + 7), label, fill=(245, 247, 250))
 
-    for quality in (100, 98, 96, 94):
+    for quality in (100, 98, 96, 94, 92):
         sheet.save(output, "JPEG", quality=quality, subsampling=0, optimize=True)
         if output.stat().st_size <= 9 * 1024 * 1024:
             break
@@ -171,7 +171,7 @@ def _create_contact_sheet(images: list[Path], timestamps: list[float], output: P
                 (max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))),
                 Image.Resampling.LANCZOS,
             )
-            resized.save(output, "JPEG", quality=60, optimize=True)
+            resized.save(output, "JPEG", quality=92, subsampling=0, optimize=True)
             resized.close()
             scale -= 0.1
 
@@ -257,7 +257,7 @@ async def cmd_screenshot(client, msg: Message):
     input_path = work_dir / f"source{input_suffix}"
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    # The original video and generated JPEGs coexist until upload completes.
+    # The original video and lossless PNG frames coexist until upload completes.
     free_disk = psutil.disk_usage(str(TEMP)).free
     # No fixed screenshot-count cap. Reserve an estimated 512 KiB per frame
     # so large requests fail early when available disk space is insufficient.
@@ -423,6 +423,7 @@ async def cmd_screenshot(client, msg: Message):
         if len(images) > 1:
             summary_text += (
                 f"\n🧩 Contact sheet grid: {grid_info}"
+                "\n🖼 Contact sheet: high-quality JPEG overview. Extracted frames are lossless PNG."
                 "\n📨 Files delivered: 1"
             )
         summary = await client.send_message(dest, summary_text)
