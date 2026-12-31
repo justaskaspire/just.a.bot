@@ -124,7 +124,7 @@ def _format_video_summary(
         "\n📸 Screenshot output\n"
         f"🖼 Image format: JPEG\n"
         f"📐 Screenshot resolution: {resolution}\n"
-        "✨ Image quality: High (FFmpeg JPEG quality 3/31)\n"
+        "✨ Image quality: Balanced, smaller files (FFmpeg JPEG quality 5/31)\n"
         f"📦 Total screenshot size: {fmt_bytes(total_image_size)}\n"
         f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
         f"🔢 Screenshots delivered: {len(images)}\n"
@@ -276,7 +276,7 @@ async def cmd_screenshot(client, msg: Message):
             process = await asyncio.create_subprocess_exec(
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                 "-ss", f"{timestamp:.3f}", "-i", str(input_path),
-                "-map", "0:v:0", "-frames:v", "1", "-q:v", "3",
+                "-map", "0:v:0", "-frames:v", "1", "-q:v", "5",
                 "-f", "image2", str(output_path),
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
