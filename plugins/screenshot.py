@@ -216,6 +216,15 @@ def _save_contact_sheet_with_limit(sheet: Image.Image, output: Path, image_forma
         if candidate is not sheet:
             candidate.close()
         if best_quality is not None:
+            if image_format == "JPEG":
+                candidate.save(output, "JPEG", quality=best_quality, subsampling=0, optimize=True)
+            elif image_format == "WEBP":
+                candidate.save(output, "WEBP", quality=best_quality, method=6)
+            else:
+                candidate.save(output, "AVIF", quality=best_quality, speed=6)
+            best_size = output.stat().st_size
+            if best_size > max_bytes:
+                raise RuntimeError(f"{image_format} encoder exceeded the 3 MiB limit at its selected quality.")
             return {"format": image_format, "size": best_size, "quality": best_quality,
                     "scale": scale,
                     "dimensions": (max(1, int(sheet.width * scale)),
