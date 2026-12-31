@@ -496,8 +496,9 @@ async def cmd_screenshot(client, msg: Message):
                 f"⬆️ Uploading PNG contact sheet...\n"
                 f"📦 {fmt_bytes(sheet_result['size'])} / {limit_kb} KB maximum"
             )
-            sent = await client.send_photo(
+            sent = await client.send_document(
                 dest, str(sheet_result["path"]),
+                file_name="contact_sheet.png",
                 caption=(
                     f"🧩 PNG contact sheet · {len(images)} frames\n"
                     f"📦 {fmt_bytes(sheet_result['size'])} / {limit_kb} KB maximum\n"
