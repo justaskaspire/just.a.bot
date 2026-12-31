@@ -7,9 +7,11 @@ import shutil
 import time
 from pathlib import Path
 
+from PIL import Image, ImageDraw, ImageOps
+
 import psutil
 from pyrogram import filters
-from pyrogram.types import InputMediaPhoto, Message
+from pyrogram.types import Message
 
 from bot import app
 from utils.jobs import jobs_job
@@ -127,10 +129,54 @@ def _format_video_summary(
         "✨ Image quality: Balanced, smaller files (FFmpeg JPEG quality 5/31)\n"
         f"📦 Total screenshot size: {fmt_bytes(total_image_size)}\n"
         f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
-        f"🔢 Screenshots delivered: {len(images)}\n"
+        f"🔢 Screenshots generated: {len(images)}\n"
         f"⏱ Total processing time: {_format_elapsed(elapsed)}"
     )
 
+
+
+def _create_contact_sheet(images: list[Path], timestamps: list[float], output: Path):
+    """Build one timestamped JPEG overview from all extracted frames."""
+    count = len(images)
+    columns = min(15, max(1, math.ceil(math.sqrt(count))))
+    rows = math.ceil(count / columns)
+    tile_width, image_height, label_height = 240, 135, 28
+    tile_height = image_height + label_height
+    sheet = Image.new("RGB", (columns * tile_width, rows * tile_height), (24, 27, 32))
+    draw = ImageDraw.Draw(sheet)
+
+    for index, (path, timestamp) in enumerate(zip(images, timestamps)):
+        with Image.open(path) as source:
+            frame = ImageOps.contain(source.convert("RGB"), (tile_width, image_height))
+        x = (index % columns) * tile_width
+        y = (index // columns) * tile_height
+        sheet.paste(frame, (x + (tile_width - frame.width) // 2,
+                            y + (image_height - frame.height) // 2))
+        total_seconds = max(0, int(timestamp))
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        label = f"{index + 1:03d}  {hours:02d}:{minutes:02d}:{seconds:02d}"
+        draw.rectangle((x, y + image_height, x + tile_width, y + tile_height),
+                       fill=(38, 42, 49))
+        draw.text((x + 8, y + image_height + 7), label, fill=(245, 247, 250))
+
+    for quality in (84, 76, 68, 60):
+        sheet.save(output, "JPEG", quality=quality, optimize=True)
+        if output.stat().st_size <= 9 * 1024 * 1024:
+            break
+    else:
+        scale = 0.85
+        while output.stat().st_size > 9 * 1024 * 1024 and scale >= 0.4:
+            resized = sheet.resize(
+                (max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))),
+                Image.Resampling.LANCZOS,
+            )
+            resized.save(output, "JPEG", quality=60, optimize=True)
+            resized.close()
+            scale -= 0.1
+
+    sheet.close()
+    return columns, rows
 
 def _frame_times(duration: float, count: int):
     # Keep frames away from the very first/last instant, where some videos
@@ -314,9 +360,8 @@ async def cmd_screenshot(client, msg: Message):
             raise OperationCancelled()
 
         set_phase(user_id, "uploading")
-        await status.edit(f"⬆️ Uploading {len(images)} screenshot(s) to Telegram...")
-
         if len(images) == 1:
+            await status.edit("⬆️ Uploading screenshot to Telegram...")
             sent = await client.send_photo(
                 dest, str(images[0]),
                 caption=f"📸 Screenshot at {timestamps[0]:.2f}s",
@@ -327,42 +372,58 @@ async def cmd_screenshot(client, msg: Message):
                 raise OperationCancelled()
             if sent is None:
                 raise RuntimeError("Telegram did not complete the screenshot upload.")
+            grid_info = None
         else:
-            # Telegram albums support 2–10 photos per media group.
-            # Larger requests are delivered as consecutive albums.
-            for offset in range(0, len(images), 10):
-                if is_cancelled(user_id):
-                    raise OperationCancelled()
-                batch = images[offset:offset + 10]
-                batch_start = offset + 1
-                batch_end = offset + len(batch)
-                media_group = [
-                    InputMediaPhoto(
-                        media=str(path),
-                        caption=f"📸 Screenshot {index}/{len(images)}",
-                    )
-                    for index, path in enumerate(batch, batch_start)
-                ]
-                sent = await client.send_media_group(dest, media_group)
-                if is_cancelled(user_id):
-                    raise OperationCancelled()
-                if not sent or len(sent) != len(batch):
-                    raise RuntimeError(
-                        f"Telegram uploaded {len(sent or [])}/{len(batch)} "
-                        "screenshots in this album."
-                    )
-                await status.edit(
-                    f"⬆️ Uploaded screenshots {batch_start}–{batch_end}/{len(images)}..."
+            contact_sheet = work_dir / "contact_sheet.jpg"
+            await status.edit(f"🧩 Building contact sheet from {len(images)} screenshots...")
+            columns, rows = await asyncio.to_thread(
+                _create_contact_sheet, images, timestamps, contact_sheet
+            )
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            sheet_size = contact_sheet.stat().st_size
+            caption = (
+                f"🧩 Contact sheet · {len(images)} frames\n"
+                f"Grid: {columns} columns × {rows} rows\n"
+                "Each frame is labelled with its timestamp."
+            )
+            await status.edit(
+                f"⬆️ Uploading contact sheet...\n📦 {fmt_bytes(sheet_size)} · {len(images)} frames"
+            )
+            if sheet_size <= 9 * 1024 * 1024:
+                sent = await client.send_photo(
+                    dest, str(contact_sheet), caption=caption,
+                    progress=progress_cb,
+                    progress_args=(status, time.time(), [0.0], "Upload", "Contact sheet", user_id, client),
                 )
+            else:
+                sent = await client.send_document(
+                    dest, str(contact_sheet), caption=caption,
+                    file_name="screenshot_contact_sheet.jpg",
+                    progress=progress_cb,
+                    progress_args=(status, time.time(), [0.0], "Upload", "Contact sheet", user_id, client),
+                )
+            if is_cancelled(user_id):
+                raise OperationCancelled()
+            if sent is None:
+                raise RuntimeError("Telegram did not complete the contact sheet upload.")
+            grid_info = f"{columns} columns × {rows} rows"
 
-        await status.edit(f"✅ Done! Sent {len(images)} screenshot(s).")
-        summary = await client.send_message(
-            dest,
-            _format_video_summary(
-                original_name, original_size, video_info, images,
-                time.monotonic() - job_started_at,
-            ),
+        await status.edit(
+            f"✅ Done! Generated {len(images)} screenshot(s) in "
+            f"{'one contact sheet' if len(images) > 1 else 'one image'}."
         )
+
+        summary_text = _format_video_summary(
+            original_name, original_size, video_info, images,
+            time.monotonic() - job_started_at,
+        )
+        if len(images) > 1:
+            summary_text += (
+                f"\n🧩 Contact sheet grid: {grid_info}"
+                "\n📨 Files delivered: 1"
+            )
+        summary = await client.send_message(dest, summary_text)
         schedule_message_delete(summary)
         await asyncio.sleep(4)
         await status.delete()
