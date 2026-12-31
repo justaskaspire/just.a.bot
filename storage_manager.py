@@ -1,6 +1,6 @@
 """Storage dashboard and temporary-storage reporting.
 
-Independent from the existing .compress implementation.
+Independent from the existing .cp implementation.
 """
 import os
 import shutil
