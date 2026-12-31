@@ -420,8 +420,8 @@ async def cmd_screenshot(client, msg: Message):
         )
         if len(images) > 1:
             summary_text += (
-                f"\\n🧩 Contact sheet grid: {grid_info}"
-                "\\n📨 Files delivered: 1"
+                f"\n🧩 Contact sheet grid: {grid_info}"
+                "\n📨 Files delivered: 1"
             )
         summary = await client.send_message(dest, summary_text)
         schedule_message_delete(summary)
