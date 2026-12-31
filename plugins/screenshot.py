@@ -435,20 +435,68 @@ async def cmd_screenshot(client, msg: Message):
         delivered = []
 
         if len(images) == 1:
-            # Original single-frame behavior: upload the full-resolution PNG.
+            # Single-frame manual requests use a PNG capped at 100 KiB.
+            set_phase(user_id, "preparing screenshot")
+            single_limit = 100 * 1024
+            await status.edit("🖼 Preparing PNG screenshot (100 KB maximum)...")
             image_path = images[0]
-            await status.edit("⬆️ Uploading full-quality PNG screenshot...")
+            with Image.open(image_path) as source_image:
+                frame = source_image.convert("RGB")
+            best_scale = None
+            try:
+                low, high = 0.02, 1.0
+                best_size = None
+                for _ in range(20):
+                    scale = high if best_scale is None else (low + high) / 2
+                    if best_scale is None:
+                        scale = 1.0
+                    candidate = frame if scale == 1.0 else frame.resize(
+                        (max(1, int(frame.width * scale)),
+                         max(1, int(frame.height * scale))),
+                        Image.Resampling.LANCZOS,
+                    )
+                    try:
+                        candidate.save(image_path, "PNG", optimize=True, compress_level=9)
+                        size_now = image_path.stat().st_size
+                        if size_now <= single_limit:
+                            best_scale = scale
+                            best_size = size_now
+                            low = scale
+                        else:
+                            high = scale
+                    finally:
+                        if candidate is not frame:
+                            candidate.close()
+                    if best_scale is not None and high - low < 0.0001:
+                        break
+                    if best_scale is None and high <= 0.02:
+                        break
+                if best_scale is None:
+                    raise RuntimeError("PNG screenshot could not fit within the 100 KB limit.")
+            finally:
+                frame.close()
+
+            await status.edit(
+                f"⬆️ Uploading PNG screenshot...\\n"
+                f"📦 {fmt_bytes(best_size)} / 100 KB maximum"
+            )
             sent = await client.send_document(
                 dest, str(image_path),
                 file_name="screenshot.png",
-                caption=f"📸 Screenshot · {timestamps[0]:.2f}s",
+                caption=(
+                    f"📸 PNG screenshot · {timestamps[0]:.2f}s\\n"
+                    f"📦 {fmt_bytes(best_size)} / 100 KB maximum\\n"
+                    f"📐 {Image.open(image_path).size[0]}×{Image.open(image_path).size[1]}"
+                ),
                 progress=progress_cb,
                 progress_args=(status, time.time(), [0.0], "Upload",
                                "PNG screenshot", user_id, client),
             )
             if sent is None:
                 raise RuntimeError("Telegram did not complete the PNG screenshot upload.")
-            output_description = "One full-resolution PNG screenshot."
+            output_description = (
+                f"One resized PNG screenshot, {fmt_bytes(best_size)}, maximum 100 KB."
+            )
         else:
             # Automatic mode has its own 200 KiB cap. Manual requests use
             # 150 KiB (2–10 frames), 200 KiB (11–30), or 500 KiB (31+).
@@ -500,7 +548,12 @@ async def cmd_screenshot(client, msg: Message):
             time.monotonic() - job_started_at,
         )
         if len(images) == 1:
-            summary_text += "\n📨 Output: One original full-resolution PNG."
+            summary_text += (
+                "\n📨 Output: One PNG screenshot"
+                f"\n📦 Screenshot size: {fmt_bytes(image_path.stat().st_size)} / 100 KB"
+                f"\n📐 Screenshot dimensions: {Image.open(image_path).size[0]}×"
+                f"{Image.open(image_path).size[1]}"
+            )
         else:
             summary_text += (
                 "\n📨 Output: One PNG contact sheet"
