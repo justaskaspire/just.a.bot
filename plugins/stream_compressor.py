@@ -1,4 +1,4 @@
-"""Streaming-input video compression (separate from the original .compress)."""
+"""Streaming-input video compression (separate from the original .cp)."""
 import asyncio
 import shutil
 import time
