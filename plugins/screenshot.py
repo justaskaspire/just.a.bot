@@ -136,10 +136,53 @@ def _format_video_summary(
 
 
 def _create_contact_sheet(images: list[Path], timestamps: list[float], output: Path):
-    """Build one timestamped JPEG overview from all extracted frames."""
+    """Build a contact sheet. Use the existing JPEG path through 30 frames,
+    then switch to a full-resolution, lossless PNG sheet above 30 frames."""
     count = len(images)
     columns = min(15, max(1, math.ceil(math.sqrt(count))))
     rows = math.ceil(count / columns)
+
+    if count > 30:
+        # Keep every frame at its extracted pixel dimensions. The sheet canvas
+        # uses the largest frame dimensions as its tile size, so no frame is
+        # enlarged or downscaled.
+        frame_sizes = []
+        for path in images:
+            with Image.open(path) as source:
+                frame_sizes.append(source.size)
+        tile_width = max(width for width, _ in frame_sizes)
+        image_height = max(height for _, height in frame_sizes)
+        label_height = 40
+        tile_height = image_height + label_height
+        sheet = Image.new(
+            "RGB",
+            (columns * tile_width, rows * tile_height),
+            (24, 27, 32),
+        )
+        draw = ImageDraw.Draw(sheet)
+
+        for index, (path, timestamp) in enumerate(zip(images, timestamps)):
+            with Image.open(path) as source:
+                frame = source.convert("RGB")
+            x = (index % columns) * tile_width
+            y = (index // columns) * tile_height
+            sheet.paste(frame, (x, y))
+            frame.close()
+
+            total_seconds = max(0, int(timestamp))
+            hours, remainder = divmod(total_seconds, 3600)
+            minutes, seconds = divmod(remainder, 60)
+            label = f"{index + 1:03d}  {hours:02d}:{minutes:02d}:{seconds:02d}"
+            draw.rectangle(
+                (x, y + image_height, x + tile_width, y + tile_height),
+                fill=(38, 42, 49),
+            )
+            draw.text((x + 8, y + image_height + 10), label, fill=(245, 247, 250))
+
+        sheet.save(output, "PNG", optimize=False, compress_level=6)
+        sheet.close()
+        return columns, rows, "PNG"
+
     tile_width, image_height, label_height = 320, 180, 32
     tile_height = image_height + label_height
     sheet = Image.new("RGB", (columns * tile_width, rows * tile_height), (24, 27, 32))
@@ -176,7 +219,7 @@ def _create_contact_sheet(images: list[Path], timestamps: list[float], output: P
             scale -= 0.1
 
     sheet.close()
-    return columns, rows
+    return columns, rows, "JPEG"
 
 def _frame_times(duration: float, count: int):
     # Keep frames away from the very first/last instant, where some videos
@@ -388,24 +431,30 @@ async def cmd_screenshot(client, msg: Message):
                 raise RuntimeError("Telegram did not complete the screenshot upload.")
             grid_info = None
         else:
-            contact_sheet = work_dir / "contact_sheet.jpg"
-            await status.edit(f"🧩 Building contact sheet from {len(images)} screenshots...")
-            columns, rows = await asyncio.to_thread(
+            sheet_format = "PNG" if len(images) > 30 else "JPEG"
+            contact_sheet = work_dir / f"contact_sheet.{sheet_format.lower()}"
+            await status.edit(f"🧩 Building {sheet_format} contact sheet from {len(images)} screenshots...")
+            columns, rows, sheet_format = await asyncio.to_thread(
                 _create_contact_sheet, images, timestamps, contact_sheet
             )
             if is_cancelled(user_id):
                 raise OperationCancelled()
             sheet_size = contact_sheet.stat().st_size
+            quality_note = (
+                "Quality: full-resolution lossless PNG, no forced downscaling"
+                if sheet_format == "PNG"
+                else "Quality: JPEG 92–100, 4:4:4 chroma"
+            )
             caption = (
                 f"🧩 Contact sheet · {len(images)} frames\n"
                 f"Grid: {columns} columns × {rows} rows\n"
-                "Quality: JPEG 94–100, 4:4:4 chroma\n"
+                f"{quality_note}\n"
                 "Each frame is labelled with its timestamp."
             )
             await status.edit(
                 f"⬆️ Uploading contact sheet...\n📦 {fmt_bytes(sheet_size)} · {len(images)} frames"
             )
-            if sheet_size <= 9 * 1024 * 1024:
+            if sheet_format == "JPEG" and sheet_size <= 9 * 1024 * 1024:
                 sent = await client.send_photo(
                     dest, str(contact_sheet), caption=caption,
                     progress=progress_cb,
@@ -414,7 +463,7 @@ async def cmd_screenshot(client, msg: Message):
             else:
                 sent = await client.send_document(
                     dest, str(contact_sheet), caption=caption,
-                    file_name="screenshot_contact_sheet.jpg",
+                    file_name=f"screenshot_contact_sheet.{sheet_format.lower()}",
                     progress=progress_cb,
                     progress_args=(status, time.time(), [0.0], "Upload", "Contact sheet", user_id, client),
                 )
