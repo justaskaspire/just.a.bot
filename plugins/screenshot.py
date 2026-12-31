@@ -124,9 +124,9 @@ def _format_video_summary(
         f"📐 Original video resolution: {resolution}\n"
         f"🗂 Video format: {container}\n"
         "\n📸 Screenshot output\n"
-        f"🖼 Image format: JPEG\n"
+        f"🖼 Image format: PNG (lossless)\n"
         f"📐 Screenshot resolution: {resolution}\n"
-        "✨ Image quality: Balanced, smaller files (FFmpeg JPEG quality 5/31)\n"
+        "✨ Image quality: Maximum, lossless PNG frame extraction\n"
         f"📦 Total screenshot size: {fmt_bytes(total_image_size)}\n"
         f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
         f"🔢 Screenshots generated: {len(images)}\n"
@@ -140,7 +140,7 @@ def _create_contact_sheet(images: list[Path], timestamps: list[float], output: P
     count = len(images)
     columns = min(15, max(1, math.ceil(math.sqrt(count))))
     rows = math.ceil(count / columns)
-    tile_width, image_height, label_height = 240, 135, 28
+    tile_width, image_height, label_height = 320, 180, 32
     tile_height = image_height + label_height
     sheet = Image.new("RGB", (columns * tile_width, rows * tile_height), (24, 27, 32))
     draw = ImageDraw.Draw(sheet)
@@ -160,8 +160,8 @@ def _create_contact_sheet(images: list[Path], timestamps: list[float], output: P
                        fill=(38, 42, 49))
         draw.text((x + 8, y + image_height + 7), label, fill=(245, 247, 250))
 
-    for quality in (84, 76, 68, 60):
-        sheet.save(output, "JPEG", quality=quality, optimize=True)
+    for quality in (100, 98, 96, 94):
+        sheet.save(output, "JPEG", quality=quality, subsampling=0, optimize=True)
         if output.stat().st_size <= 9 * 1024 * 1024:
             break
     else:
@@ -318,12 +318,12 @@ async def cmd_screenshot(client, msg: Message):
         for index, timestamp in enumerate(timestamps, 1):
             if is_cancelled(user_id):
                 raise OperationCancelled()
-            output_path = work_dir / f"frame_{index:02d}.jpg"
+            output_path = work_dir / f"frame_{index:02d}.png"
             process = await asyncio.create_subprocess_exec(
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                 "-ss", f"{timestamp:.3f}", "-i", str(input_path),
-                "-map", "0:v:0", "-frames:v", "1", "-q:v", "5",
-                "-f", "image2", str(output_path),
+                "-map", "0:v:0", "-frames:v", "1",
+                "-fps_mode", "passthrough", "-f", "image2", str(output_path),
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -362,9 +362,10 @@ async def cmd_screenshot(client, msg: Message):
         set_phase(user_id, "uploading")
         if len(images) == 1:
             await status.edit("⬆️ Uploading screenshot to Telegram...")
-            sent = await client.send_photo(
+            sent = await client.send_document(
                 dest, str(images[0]),
-                caption=f"📸 Screenshot at {timestamps[0]:.2f}s",
+                file_name=f"screenshot_{timestamps[0]:.2f}s.png",
+                caption=f"📸 Screenshot at {timestamps[0]:.2f}s · PNG lossless",
                 progress=progress_cb,
                 progress_args=(status, time.time(), [0.0], "Upload", "Screenshot 1/1", user_id, client),
             )
@@ -385,6 +386,7 @@ async def cmd_screenshot(client, msg: Message):
             caption = (
                 f"🧩 Contact sheet · {len(images)} frames\n"
                 f"Grid: {columns} columns × {rows} rows\n"
+                "Quality: JPEG 94–100, 4:4:4 chroma\n"
                 "Each frame is labelled with its timestamp."
             )
             await status.edit(
