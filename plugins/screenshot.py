@@ -195,40 +195,45 @@ def _save_contact_sheet_with_limit(sheet: Image.Image, output: Path, image_forma
             (max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))),
             Image.Resampling.LANCZOS,
         )
-        low, high = 1, 100
-        best_quality, best_size = None, None
-        while low <= high:
-            quality = (low + high) // 2
-            if image_format == "JPEG":
-                candidate.save(output, "JPEG", quality=quality, subsampling=0, optimize=True)
-            elif image_format == "WEBP":
-                candidate.save(output, "WEBP", quality=quality, method=6)
-            elif image_format == "AVIF":
-                candidate.save(output, "AVIF", quality=quality, speed=6)
-            else:
-                raise ValueError(f"Unsupported contact-sheet format: {image_format}")
-            current_size = output.stat().st_size
-            if current_size <= max_bytes:
-                best_quality, best_size = quality, current_size
-                low = quality + 1
-            else:
-                high = quality - 1
-        if candidate is not sheet:
-            candidate.close()
-        if best_quality is not None:
-            if image_format == "JPEG":
-                candidate.save(output, "JPEG", quality=best_quality, subsampling=0, optimize=True)
-            elif image_format == "WEBP":
-                candidate.save(output, "WEBP", quality=best_quality, method=6)
-            else:
-                candidate.save(output, "AVIF", quality=best_quality, speed=6)
-            best_size = output.stat().st_size
-            if best_size > max_bytes:
-                raise RuntimeError(f"{image_format} encoder exceeded the 3 MiB limit at its selected quality.")
-            return {"format": image_format, "size": best_size, "quality": best_quality,
-                    "scale": scale,
-                    "dimensions": (max(1, int(sheet.width * scale)),
-                                   max(1, int(sheet.height * scale)))}
+        try:
+            low, high = 1, 100
+            best_quality = None
+            while low <= high:
+                quality = (low + high) // 2
+                if image_format == "JPEG":
+                    candidate.save(output, "JPEG", quality=quality, subsampling=0, optimize=True)
+                elif image_format == "WEBP":
+                    candidate.save(output, "WEBP", quality=quality, method=6)
+                elif image_format == "AVIF":
+                    candidate.save(output, "AVIF", quality=quality, speed=6)
+                else:
+                    raise ValueError(f"Unsupported contact-sheet format: {image_format}")
+                if output.stat().st_size <= max_bytes:
+                    best_quality = quality
+                    low = quality + 1
+                else:
+                    high = quality - 1
+
+            if best_quality is not None:
+                if image_format == "JPEG":
+                    candidate.save(output, "JPEG", quality=best_quality, subsampling=0, optimize=True)
+                elif image_format == "WEBP":
+                    candidate.save(output, "WEBP", quality=best_quality, method=6)
+                else:
+                    candidate.save(output, "AVIF", quality=best_quality, speed=6)
+                best_size = output.stat().st_size
+                if best_size <= max_bytes:
+                    return {
+                        "format": image_format,
+                        "size": best_size,
+                        "quality": best_quality,
+                        "scale": scale,
+                        "dimensions": candidate.size,
+                    }
+        finally:
+            if candidate is not sheet:
+                candidate.close()
+
     raise RuntimeError(f"{image_format} could not be reduced below the 3 MiB limit.")
 
 
