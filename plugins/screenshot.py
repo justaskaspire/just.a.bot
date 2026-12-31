@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
+import pillow_avif  # Registers AVIF support with Pillow.
 
 import psutil
 from pyrogram import filters
