@@ -8,7 +8,6 @@ import time
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
-import pillow_avif  # Registers AVIF support with Pillow.
 
 import psutil
 from pyrogram import filters
@@ -137,12 +136,11 @@ def _format_video_summary(
 
 
 
-MAX_CONTACT_SHEET_BYTES = 3 * 1024 * 1024
-CONTACT_SHEET_FORMATS = ("PNG", "WEBP", "AVIF", "JPEG")
+MAX_CONTACT_SHEET_BYTES = 500 * 1024
 
 
 def _build_contact_sheet(images: list[Path], timestamps: list[float]) -> Image.Image:
-    """Build one consistent overview sheet for all output formats."""
+    """Build one PNG overview sheet with numbered, timestamped frames."""
     count = len(images)
     columns = min(15, max(1, math.ceil(math.sqrt(count))))
     rows = math.ceil(count / columns)
@@ -169,116 +167,56 @@ def _build_contact_sheet(images: list[Path], timestamps: list[float]) -> Image.I
     return sheet
 
 
-def _save_contact_sheet_with_limit(sheet: Image.Image, output: Path, image_format: str) -> dict:
-    """Keep the largest dimensions and highest quality that fit within 3 MiB."""
-    max_bytes = MAX_CONTACT_SHEET_BYTES
-    scales = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]
+def _create_png_contact_sheet(
+    images: list[Path], timestamps: list[float], output: Path
+) -> dict:
+    """Create a lossless PNG contact sheet no larger than 500 KiB.
 
-    if image_format == "PNG":
-        for scale in scales:
-            candidate = sheet if scale == 1.0 else sheet.resize(
-                (max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))),
-                Image.Resampling.LANCZOS,
-            )
-            candidate.save(output, "PNG", optimize=True, compress_level=9)
-            if candidate is not sheet:
-                candidate.close()
-            if output.stat().st_size <= max_bytes:
-                with Image.open(output) as saved:
-                    dimensions = saved.size
-                return {"format": image_format, "size": output.stat().st_size,
-                        "quality": "Lossless", "scale": scale, "dimensions": dimensions}
-        raise RuntimeError("PNG could not be reduced below the 3 MiB limit.")
-
-    for scale in scales:
-        candidate = sheet if scale == 1.0 else sheet.resize(
-            (max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))),
-            Image.Resampling.LANCZOS,
-        )
-        try:
-            low, high = 1, 100
-            best_quality = None
-            while low <= high:
-                quality = (low + high) // 2
-                if image_format == "JPEG":
-                    candidate.save(output, "JPEG", quality=quality, subsampling=0, optimize=True)
-                elif image_format == "WEBP":
-                    candidate.save(output, "WEBP", quality=quality, method=6)
-                elif image_format == "AVIF":
-                    candidate.save(output, "AVIF", quality=quality, speed=6)
-                else:
-                    raise ValueError(f"Unsupported contact-sheet format: {image_format}")
-                if output.stat().st_size <= max_bytes:
-                    best_quality = quality
-                    low = quality + 1
-                else:
-                    high = quality - 1
-
-            if best_quality is not None:
-                if image_format == "JPEG":
-                    candidate.save(output, "JPEG", quality=best_quality, subsampling=0, optimize=True)
-                elif image_format == "WEBP":
-                    candidate.save(output, "WEBP", quality=best_quality, method=6)
-                else:
-                    candidate.save(output, "AVIF", quality=best_quality, speed=6)
-                best_size = output.stat().st_size
-                if best_size <= max_bytes:
-                    return {
-                        "format": image_format,
-                        "size": best_size,
-                        "quality": best_quality,
-                        "scale": scale,
-                        "dimensions": candidate.size,
-                    }
-        finally:
-            if candidate is not sheet:
-                candidate.close()
-
-    raise RuntimeError(f"{image_format} could not be reduced below the 3 MiB limit.")
-
-
-def _create_contact_sheets(images: list[Path], timestamps: list[float], output_dir: Path):
-    """Create PNG, WebP, AVIF and JPEG contact sheets, each capped at 3 MiB."""
+    If the full-size sheet exceeds the limit, reduce its pixel dimensions.
+    The PNG encoding remains lossless at the resulting dimensions.
+    """
     sheet = _build_contact_sheet(images, timestamps)
     columns = min(15, max(1, math.ceil(math.sqrt(len(images)))))
     rows = math.ceil(len(images) / columns)
-    results = []
+    best = None
     try:
-        for image_format in CONTACT_SHEET_FORMATS:
-            output = output_dir / f"contact_sheet.{image_format.lower()}"
-            result = _save_contact_sheet_with_limit(sheet, output, image_format)
-            result["path"] = output
-            results.append(result)
-    finally:
-        sheet.close()
-    return columns, rows, results
-
-
-def _create_legacy_contact_sheet(images: list[Path], timestamps: list[float], output: Path):
-    """Preserve the original JPEG contact-sheet behavior for 2–30 frames."""
-    sheet = _build_contact_sheet(images, timestamps)
-    try:
-        scales = [1.0, 0.85, 0.75, 0.65, 0.55, 0.45, 0.4]
-        for scale in scales:
+        low, high = 0.02, 1.0
+        for _ in range(18):
+            scale = high if best is None else (low + high) / 2
+            if best is None:
+                scale = 1.0
             candidate = sheet if scale == 1.0 else sheet.resize(
-                (max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))),
+                (max(1, int(sheet.width * scale)),
+                 max(1, int(sheet.height * scale))),
                 Image.Resampling.LANCZOS,
             )
             try:
-                for quality in (100, 98, 96, 94, 92):
-                    candidate.save(output, "JPEG", quality=quality, subsampling=0, optimize=True)
-                    if output.stat().st_size <= 9 * 1024 * 1024:
-                        return {
-                            "path": output,
-                            "size": output.stat().st_size,
-                            "quality": quality,
-                            "scale": scale,
-                            "dimensions": candidate.size,
-                        }
+                candidate.save(output, "PNG", optimize=True, compress_level=9)
+                size = output.stat().st_size
+                if size <= MAX_CONTACT_SHEET_BYTES:
+                    best = {
+                        "path": output,
+                        "format": "PNG",
+                        "size": size,
+                        "quality": "Lossless",
+                        "scale": scale,
+                        "dimensions": candidate.size,
+                        "columns": columns,
+                        "rows": rows,
+                    }
+                    low = scale
+                else:
+                    high = scale
             finally:
                 if candidate is not sheet:
                     candidate.close()
-        raise RuntimeError("The JPEG contact sheet could not fit within the original 9 MiB limit.")
+            if best is None and high <= 0.02:
+                break
+            if best is not None and high - low < 0.0001:
+                break
+        if best is None:
+            raise RuntimeError("PNG contact sheet could not fit within the 500 KB limit.")
+        return best
     finally:
         sheet.close()
 
@@ -495,99 +433,42 @@ async def cmd_screenshot(client, msg: Message):
             if sent is None:
                 raise RuntimeError("Telegram did not complete the PNG screenshot upload.")
             output_description = "One full-resolution PNG screenshot."
-        elif len(images) <= 30:
-            # Keep the established compact JPEG output for 2–30 frames.
-            set_phase(user_id, "building contact sheet")
-            await status.edit("🧩 Building the original JPEG contact sheet...")
-            legacy_result = await asyncio.to_thread(
-                _create_legacy_contact_sheet, images, timestamps,
-                work_dir / "contact_sheet.jpg",
-            )
-            if is_cancelled(user_id):
-                raise OperationCancelled()
-            await status.edit(
-                f"⬆️ Uploading JPEG contact sheet...\n"
-                f"📦 {fmt_bytes(legacy_result['size'])}"
-            )
-            if legacy_result["size"] <= 9 * 1024 * 1024:
-                sent = await client.send_photo(
-                    dest, str(legacy_result["path"]),
-                    caption=(
-                        f"🧩 JPEG contact sheet · {len(images)} frames\n"
-                        f"📦 {fmt_bytes(legacy_result['size'])}\n"
-                        f"✨ Quality: {legacy_result['quality']}\n"
-                        f"📐 {legacy_result['dimensions'][0]}×{legacy_result['dimensions'][1]} "
-                        f"({int(legacy_result['scale'] * 100)}% scale)"
-                    ),
-                    progress=progress_cb,
-                    progress_args=(status, time.time(), [0.0], "Upload",
-                                   "JPEG contact sheet", user_id, client),
-                )
-            else:
-                sent = await client.send_document(
-                    dest, str(legacy_result["path"]),
-                    file_name="screenshot_contact_sheet.jpg",
-                    caption=f"🧩 JPEG contact sheet · {len(images)} frames",
-                    progress=progress_cb,
-                    progress_args=(status, time.time(), [0.0], "Upload",
-                                   "JPEG contact sheet", user_id, client),
-                )
-            if sent is None:
-                raise RuntimeError("Telegram did not complete the JPEG contact-sheet upload.")
-            delivered.append(legacy_result)
-            output_description = (
-                f"One JPEG contact sheet, {fmt_bytes(legacy_result['size'])}, "
-                f"quality {legacy_result['quality']}."
-            )
         else:
-            # The four-format, 3 MiB comparison applies only to 31+ frames.
-            set_phase(user_id, "building contact sheets")
-            await status.edit(
-                f"🧩 Building four contact-sheet formats from {len(images)} screenshots..."
-            )
-            columns, rows, sheet_results = await asyncio.to_thread(
-                _create_contact_sheets, images, timestamps, work_dir
+            # Every multi-frame request uses one PNG contact sheet capped at 500 KiB.
+            set_phase(user_id, "building contact sheet")
+            await status.edit("🧩 Building PNG contact sheet (500 KB maximum)...")
+            sheet_result = await asyncio.to_thread(
+                _create_png_contact_sheet, images, timestamps,
+                work_dir / "contact_sheet.png",
             )
             if is_cancelled(user_id):
                 raise OperationCancelled()
-
-            for result in sheet_results:
-                if is_cancelled(user_id):
-                    raise OperationCancelled()
-                image_format = result["format"]
-                sheet_path = result["path"]
-                sheet_size = result["size"]
-                quality = result["quality"]
-                scale = result["scale"]
-                dimensions = result["dimensions"]
-                caption = (
-                    f"🧩 {image_format} contact sheet · {len(images)} frames\n"
-                    f"📦 {fmt_bytes(sheet_size)} / 3 MiB maximum\n"
-                    f"✨ Quality: {quality}\n"
-                    f"📐 Sheet dimensions: {dimensions[0]}×{dimensions[1]} "
-                    f"({int(scale * 100)}% scale)\n"
-                    f"Grid: {columns} columns × {rows} rows\n"
+            await status.edit(
+                f"⬆️ Uploading PNG contact sheet...\n"
+                f"📦 {fmt_bytes(sheet_result['size'])} / 500 KB maximum"
+            )
+            sent = await client.send_document(
+                dest, str(sheet_result["path"]),
+                file_name="screenshot_contact_sheet.png",
+                caption=(
+                    f"🧩 PNG contact sheet · {len(images)} frames\n"
+                    f"📦 {fmt_bytes(sheet_result['size'])} / 500 KB maximum\n"
+                    f"📐 {sheet_result['dimensions'][0]}×{sheet_result['dimensions'][1]} "
+                    f"({int(sheet_result['scale'] * 100)}% scale)\n"
+                    f"Grid: {sheet_result['columns']} columns × {sheet_result['rows']} rows\n"
                     "Every frame includes its timestamp and number."
-                )
-                await status.edit(
-                    f"⬆️ Uploading {image_format} contact sheet "
-                    f"({len(delivered) + 1}/4)...\n"
-                    f"📦 {fmt_bytes(sheet_size)} / 3 MiB"
-                )
-                sent = await client.send_document(
-                    dest, str(sheet_path),
-                    file_name=f"screenshot_contact_sheet.{image_format.lower()}",
-                    caption=caption,
-                    progress=progress_cb,
-                    progress_args=(status, time.time(), [0.0], "Upload",
-                                   f"{image_format} contact sheet", user_id, client),
-                )
-                if sent is None:
-                    raise RuntimeError(
-                        f"Telegram did not complete the {image_format} contact-sheet upload."
-                    )
-                delivered.append(result)
-            output_description = "Four comparison contact sheets, each capped at 3 MiB."
+                ),
+                progress=progress_cb,
+                progress_args=(status, time.time(), [0.0], "Upload",
+                               "PNG contact sheet", user_id, client),
+            )
+            if sent is None:
+                raise RuntimeError("Telegram did not complete the PNG contact-sheet upload.")
+            delivered.append(sheet_result)
+            output_description = (
+                f"One PNG contact sheet, {fmt_bytes(sheet_result['size'])}, "
+                "maximum 500 KB."
+            )
 
         await status.edit(
             f"✅ Done! Generated {len(images)} screenshot(s).\n{output_description}"
@@ -599,25 +480,13 @@ async def cmd_screenshot(client, msg: Message):
         )
         if len(images) == 1:
             summary_text += "\n📨 Output: One original full-resolution PNG."
-        elif len(images) <= 30:
-            summary_text += (
-                f"\n📨 Output: One JPEG contact sheet"
-                f"\n📦 Contact sheet size: {fmt_bytes(delivered[0]['size'])}"
-                f"\n✨ JPEG quality: {delivered[0]['quality']}"
-                f"\n📐 Sheet dimensions: {delivered[0]['dimensions'][0]}×"
-                f"{delivered[0]['dimensions'][1]}"
-            )
         else:
             summary_text += (
-                f"\n🧩 Contact sheet grid: {columns} columns × {rows} rows"
-                "\n📨 Contact sheets delivered: 4"
-                "\n📏 Maximum size per contact sheet: 3 MiB"
-                "\n📊 Format comparison:"
-                + "".join(
-                    f"\n• {item['format']}: {fmt_bytes(item['size'])}, "
-                    f"quality {item['quality']}, {int(item['scale'] * 100)}% scale"
-                    for item in delivered
-                )
+                "\n📨 Output: One PNG contact sheet"
+                f"\n📦 Contact sheet size: {fmt_bytes(delivered[0]['size'])} / 500 KB"
+                f"\n📐 Sheet dimensions: {delivered[0]['dimensions'][0]}×"
+                f"{delivered[0]['dimensions'][1]}"
+                f"\n🧩 Grid: {delivered[0]['columns']} columns × {delivered[0]['rows']} rows"
             )
         summary = await client.send_message(dest, summary_text)
         schedule_message_delete(summary)
