@@ -136,7 +136,20 @@ def _format_video_summary(
 
 
 
-MAX_CONTACT_SHEET_BYTES = 500 * 1024
+MAX_SMALL_CONTACT_SHEET_BYTES = 150 * 1024
+MAX_MEDIUM_CONTACT_SHEET_BYTES = 200 * 1024
+MAX_LARGE_CONTACT_SHEET_BYTES = 500 * 1024
+
+
+def _contact_sheet_limit(frame_count: int, automatic: bool = False) -> int:
+    """Return the output cap for this screenshot request."""
+    if automatic:
+        return MAX_MEDIUM_CONTACT_SHEET_BYTES
+    if frame_count <= 10:
+        return MAX_SMALL_CONTACT_SHEET_BYTES
+    if frame_count <= 30:
+        return MAX_MEDIUM_CONTACT_SHEET_BYTES
+    return MAX_LARGE_CONTACT_SHEET_BYTES
 
 
 def _build_contact_sheet(images: list[Path], timestamps: list[float]) -> Image.Image:
@@ -168,9 +181,10 @@ def _build_contact_sheet(images: list[Path], timestamps: list[float]) -> Image.I
 
 
 def _create_png_contact_sheet(
-    images: list[Path], timestamps: list[float], output: Path
+    images: list[Path], timestamps: list[float], output: Path,
+    max_bytes: int,
 ) -> dict:
-    """Create a lossless PNG contact sheet no larger than 500 KiB.
+    """Create a lossless PNG contact sheet within the request's byte limit.
 
     If the full-size sheet exceeds the limit, reduce its pixel dimensions.
     The PNG encoding remains lossless at the resulting dimensions.
@@ -193,7 +207,7 @@ def _create_png_contact_sheet(
             try:
                 candidate.save(output, "PNG", optimize=True, compress_level=9)
                 size = output.stat().st_size
-                if size <= MAX_CONTACT_SHEET_BYTES:
+                if size <= max_bytes:
                     best = {
                         "path": output,
                         "format": "PNG",
@@ -215,7 +229,9 @@ def _create_png_contact_sheet(
             if best is not None and high - low < 0.0001:
                 break
         if best is None:
-            raise RuntimeError("PNG contact sheet could not fit within the 500 KB limit.")
+            raise RuntimeError(
+                f"PNG contact sheet could not fit within the {max_bytes // 1024} KB limit."
+            )
         return best
     finally:
         sheet.close()
@@ -434,25 +450,30 @@ async def cmd_screenshot(client, msg: Message):
                 raise RuntimeError("Telegram did not complete the PNG screenshot upload.")
             output_description = "One full-resolution PNG screenshot."
         else:
-            # Every multi-frame request uses one PNG contact sheet capped at 500 KiB.
+            # Automatic mode has its own 200 KiB cap. Manual requests use
+            # 150 KiB (2–10 frames), 200 KiB (11–30), or 500 KiB (31+).
+            sheet_limit = _contact_sheet_limit(len(images), automatic=automatic)
+            limit_kb = sheet_limit // 1024
             set_phase(user_id, "building contact sheet")
-            await status.edit("🧩 Building PNG contact sheet (500 KB maximum)...")
+            await status.edit(
+                f"🧩 Building PNG contact sheet ({limit_kb} KB maximum)..."
+            )
             sheet_result = await asyncio.to_thread(
                 _create_png_contact_sheet, images, timestamps,
-                work_dir / "contact_sheet.png",
+                work_dir / "contact_sheet.png", sheet_limit,
             )
             if is_cancelled(user_id):
                 raise OperationCancelled()
             await status.edit(
                 f"⬆️ Uploading PNG contact sheet...\n"
-                f"📦 {fmt_bytes(sheet_result['size'])} / 500 KB maximum"
+                f"📦 {fmt_bytes(sheet_result['size'])} / {limit_kb} KB maximum"
             )
             sent = await client.send_document(
                 dest, str(sheet_result["path"]),
                 file_name="screenshot_contact_sheet.png",
                 caption=(
                     f"🧩 PNG contact sheet · {len(images)} frames\n"
-                    f"📦 {fmt_bytes(sheet_result['size'])} / 500 KB maximum\n"
+                    f"📦 {fmt_bytes(sheet_result['size'])} / {limit_kb} KB maximum\n"
                     f"📐 {sheet_result['dimensions'][0]}×{sheet_result['dimensions'][1]} "
                     f"({int(sheet_result['scale'] * 100)}% scale)\n"
                     f"Grid: {sheet_result['columns']} columns × {sheet_result['rows']} rows\n"
@@ -467,7 +488,7 @@ async def cmd_screenshot(client, msg: Message):
             delivered.append(sheet_result)
             output_description = (
                 f"One PNG contact sheet, {fmt_bytes(sheet_result['size'])}, "
-                "maximum 500 KB."
+                f"maximum {limit_kb} KB."
             )
 
         await status.edit(
@@ -483,7 +504,7 @@ async def cmd_screenshot(client, msg: Message):
         else:
             summary_text += (
                 "\n📨 Output: One PNG contact sheet"
-                f"\n📦 Contact sheet size: {fmt_bytes(delivered[0]['size'])} / 500 KB"
+                f"\n📦 Contact sheet size: {fmt_bytes(delivered[0]['size'])} / {sheet_limit // 1024} KB"
                 f"\n📐 Sheet dimensions: {delivered[0]['dimensions'][0]}×"
                 f"{delivered[0]['dimensions'][1]}"
                 f"\n🧩 Grid: {delivered[0]['columns']} columns × {delivered[0]['rows']} rows"
