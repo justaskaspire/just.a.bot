@@ -130,7 +130,7 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
     dest = msg.chat.id
 
     if not source:
-        note = await client.send_message(dest, f"Reply to a video with `{P}compress`.")
+        note = await client.send_message(dest, f"Reply to a video with `{P}cp`.")
         await asyncio.sleep(7)
         await note.delete()
         return
@@ -388,14 +388,14 @@ async def _find_recent_videos(client, chat_id, before_message_id, count):
     return selected
 
 
-@app.on_message(filters.me & filters.command("compress", prefixes=P))
+@app.on_message(filters.me & filters.command("cp", prefixes=P))
 @jobs_job("Compress")
 async def cmd_compress(client, msg: Message):
     parts = (msg.text or "").split()
     count = None
     if len(parts) > 1:
         if len(parts) != 2 or not parts[1].isdigit():
-            await edit_and_schedule(msg,f"Usage: {P}compress <number>, or reply to one video with {P}compress.")
+            await edit_and_schedule(msg,f"Usage: {P}cp <number>, or reply to one video with {P}cp.")
             return
         count = int(parts[1])
         if not 1 <= count <= 100:
