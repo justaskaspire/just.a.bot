@@ -506,16 +506,16 @@ async def cmd_screenshot(client, msg: Message):
             if is_cancelled(user_id):
                 raise OperationCancelled()
             await status.edit(
-                f"⬆️ Uploading JPEG contact sheet...\\n"
+                f"⬆️ Uploading JPEG contact sheet...\n"
                 f"📦 {fmt_bytes(legacy_result['size'])}"
             )
             if legacy_result["size"] <= 9 * 1024 * 1024:
                 sent = await client.send_photo(
                     dest, str(legacy_result["path"]),
                     caption=(
-                        f"🧩 JPEG contact sheet · {len(images)} frames\\n"
-                        f"📦 {fmt_bytes(legacy_result['size'])}\\n"
-                        f"✨ Quality: {legacy_result['quality']}\\n"
+                        f"🧩 JPEG contact sheet · {len(images)} frames\n"
+                        f"📦 {fmt_bytes(legacy_result['size'])}\n"
+                        f"✨ Quality: {legacy_result['quality']}\n"
                         f"📐 {legacy_result['dimensions'][0]}×{legacy_result['dimensions'][1]} "
                         f"({int(legacy_result['scale'] * 100)}% scale)"
                     ),
@@ -561,17 +561,17 @@ async def cmd_screenshot(client, msg: Message):
                 scale = result["scale"]
                 dimensions = result["dimensions"]
                 caption = (
-                    f"🧩 {image_format} contact sheet · {len(images)} frames\\n"
-                    f"📦 {fmt_bytes(sheet_size)} / 3 MiB maximum\\n"
-                    f"✨ Quality: {quality}\\n"
+                    f"🧩 {image_format} contact sheet · {len(images)} frames\n"
+                    f"📦 {fmt_bytes(sheet_size)} / 3 MiB maximum\n"
+                    f"✨ Quality: {quality}\n"
                     f"📐 Sheet dimensions: {dimensions[0]}×{dimensions[1]} "
-                    f"({int(scale * 100)}% scale)\\n"
-                    f"Grid: {columns} columns × {rows} rows\\n"
+                    f"({int(scale * 100)}% scale)\n"
+                    f"Grid: {columns} columns × {rows} rows\n"
                     "Every frame includes its timestamp and number."
                 )
                 await status.edit(
                     f"⬆️ Uploading {image_format} contact sheet "
-                    f"({len(delivered) + 1}/4)...\\n"
+                    f"({len(delivered) + 1}/4)...\n"
                     f"📦 {fmt_bytes(sheet_size)} / 3 MiB"
                 )
                 sent = await client.send_document(
@@ -590,7 +590,7 @@ async def cmd_screenshot(client, msg: Message):
             output_description = "Four comparison contact sheets, each capped at 3 MiB."
 
         await status.edit(
-            f"✅ Done! Generated {len(images)} screenshot(s).\\n{output_description}"
+            f"✅ Done! Generated {len(images)} screenshot(s).\n{output_description}"
         )
 
         summary_text = _format_video_summary(
@@ -598,23 +598,23 @@ async def cmd_screenshot(client, msg: Message):
             time.monotonic() - job_started_at,
         )
         if len(images) == 1:
-            summary_text += "\\n📨 Output: One original full-resolution PNG."
+            summary_text += "\n📨 Output: One original full-resolution PNG."
         elif len(images) <= 30:
             summary_text += (
-                f"\\n📨 Output: One JPEG contact sheet"
-                f"\\n📦 Contact sheet size: {fmt_bytes(delivered[0]['size'])}"
-                f"\\n✨ JPEG quality: {delivered[0]['quality']}"
-                f"\\n📐 Sheet dimensions: {delivered[0]['dimensions'][0]}×"
+                f"\n📨 Output: One JPEG contact sheet"
+                f"\n📦 Contact sheet size: {fmt_bytes(delivered[0]['size'])}"
+                f"\n✨ JPEG quality: {delivered[0]['quality']}"
+                f"\n📐 Sheet dimensions: {delivered[0]['dimensions'][0]}×"
                 f"{delivered[0]['dimensions'][1]}"
             )
         else:
             summary_text += (
-                f"\\n🧩 Contact sheet grid: {columns} columns × {rows} rows"
-                "\\n📨 Contact sheets delivered: 4"
-                "\\n📏 Maximum size per contact sheet: 3 MiB"
-                "\\n📊 Format comparison:"
+                f"\n🧩 Contact sheet grid: {columns} columns × {rows} rows"
+                "\n📨 Contact sheets delivered: 4"
+                "\n📏 Maximum size per contact sheet: 3 MiB"
+                "\n📊 Format comparison:"
                 + "".join(
-                    f"\\n• {item['format']}: {fmt_bytes(item['size'])}, "
+                    f"\n• {item['format']}: {fmt_bytes(item['size'])}, "
                     f"quality {item['quality']}, {int(item['scale'] * 100)}% scale"
                     for item in delivered
                 )
