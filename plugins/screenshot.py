@@ -137,20 +137,12 @@ def _format_video_summary(
 
 
 
-MAX_SMALL_CONTACT_SHEET_BYTES = 150 * 1024
-MAX_MEDIUM_CONTACT_SHEET_BYTES = 200 * 1024
-MAX_LARGE_CONTACT_SHEET_BYTES = 500 * 1024
+CONTACT_SHEET_BYTES_PER_FRAME = 50 * 1024
 
 
 def _contact_sheet_limit(frame_count: int, automatic: bool = False) -> int:
-    """Return the output cap for this screenshot request."""
-    if automatic:
-        return MAX_MEDIUM_CONTACT_SHEET_BYTES
-    if frame_count <= 10:
-        return MAX_SMALL_CONTACT_SHEET_BYTES
-    if frame_count <= 30:
-        return MAX_MEDIUM_CONTACT_SHEET_BYTES
-    return MAX_LARGE_CONTACT_SHEET_BYTES
+    """Allow 50 KiB per extracted frame for every .ss mode."""
+    return max(1, frame_count) * CONTACT_SHEET_BYTES_PER_FRAME
 
 
 def _build_contact_sheet(images: list[Path], timestamps: list[float]) -> Image.Image:
@@ -451,10 +443,10 @@ async def cmd_screenshot(client, msg: Message):
         delivered = []
 
         if len(images) == 1:
-            # Single-frame manual requests use a PNG capped at 100 KiB.
+            # Every .ss output gets a 50 KiB allowance per extracted frame.
             set_phase(user_id, "preparing screenshot")
-            single_limit = 100 * 1024
-            await status.edit("🖼 Preparing PNG screenshot (100 KB maximum)...")
+            single_limit = CONTACT_SHEET_BYTES_PER_FRAME
+            await status.edit("🖼 Preparing PNG screenshot (50 KB maximum)...")
             image_path = images[0]
             with Image.open(image_path) as source_image:
                 frame = source_image.convert("RGB")
@@ -466,14 +458,14 @@ async def cmd_screenshot(client, msg: Message):
 
             await status.edit(
                 f"⬆️ Uploading PNG screenshot...\\n"
-                f"📦 {fmt_bytes(best_size)} / 100 KB maximum"
+                f"📦 {fmt_bytes(best_size)} / 50 KB maximum"
             )
             sent = await client.send_document(
                 dest, str(image_path),
                 file_name="screenshot.png",
                 caption=(
                     f"📸 PNG screenshot · {timestamps[0]:.2f}s\\n"
-                    f"📦 {fmt_bytes(best_size)} / 100 KB maximum\\n"
+                    f"📦 {fmt_bytes(best_size)} / 50 KB maximum\\n"
                     f"📐 {Image.open(image_path).size[0]}×{Image.open(image_path).size[1]}"
                 ),
                 progress=progress_cb,
@@ -483,11 +475,11 @@ async def cmd_screenshot(client, msg: Message):
             if sent is None:
                 raise RuntimeError("Telegram did not complete the PNG screenshot upload.")
             output_description = (
-                f"One resized PNG screenshot, {fmt_bytes(best_size)}, maximum 100 KB."
+                f"One resized PNG screenshot, {fmt_bytes(best_size)}, maximum 50 KB."
             )
         else:
-            # Automatic mode has its own 200 KiB cap. Manual requests use
-            # 150 KiB (2–10 frames), 200 KiB (11–30), or 500 KiB (31+).
+            # Every contact sheet gets 50 KiB per extracted frame, in both
+            # automatic and manual modes.
             sheet_limit = _contact_sheet_limit(len(images), automatic=automatic)
             limit_kb = sheet_limit // 1024
             set_phase(user_id, "building contact sheet")
@@ -537,7 +529,7 @@ async def cmd_screenshot(client, msg: Message):
         if len(images) == 1:
             summary_text += (
                 "\n📨 Output: One PNG screenshot"
-                f"\n📦 Screenshot size: {fmt_bytes(image_path.stat().st_size)} / 100 KB"
+                f"\n📦 Screenshot size: {fmt_bytes(image_path.stat().st_size)} / 50 KB"
                 f"\n📐 Screenshot dimensions: {Image.open(image_path).size[0]}×"
                 f"{Image.open(image_path).size[1]}"
             )
