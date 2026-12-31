@@ -127,14 +127,11 @@ def _format_video_summary(
         "\n📸 Screenshot output\n"
         "🖼 Extracted frames: temporary full-resolution PNG (lossless)\n"
         f"📐 Screenshot resolution: {resolution}\n"
-
         f"📦 Temporary extracted PNG size: {fmt_bytes(total_image_size)}\n"
         f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
         f"🔢 Screenshots generated: {len(images)}\n"
         f"⏱ Total processing time: {_format_elapsed(elapsed)}"
     )
-
-
 
 
 CONTACT_SHEET_BYTES_PER_FRAME = 50 * 1024
@@ -146,30 +143,45 @@ def _contact_sheet_limit(frame_count: int, automatic: bool = False) -> int:
 
 
 def _build_contact_sheet(images: list[Path], timestamps: list[float]) -> Image.Image:
-    """Build one PNG overview sheet with numbered, timestamped frames."""
+    """Build a compact PNG sheet whose tile width follows the video's aspect ratio."""
     count = len(images)
     columns = min(15, max(1, math.ceil(math.sqrt(count))))
     rows = math.ceil(count / columns)
-    tile_width, image_height, label_height = 320, 180, 32
+
+    # Keep a consistent preview height, then derive width from the actual frame.
+    # Portrait videos therefore use narrow tiles instead of 320px-wide boxes
+    # with large empty black areas on either side.
+    image_height = 180
+    with Image.open(images[0]) as first:
+        aspect_ratio = first.width / max(1, first.height)
+    tile_width = max(64, min(320, round(image_height * aspect_ratio)))
+    label_height = 28
+    gap = 8
     tile_height = image_height + label_height
-    sheet = Image.new("RGB", (columns * tile_width, rows * tile_height), (24, 27, 32))
+    sheet_width = columns * tile_width + (columns + 1) * gap
+    sheet_height = rows * tile_height + (rows + 1) * gap
+    sheet = Image.new("RGB", (sheet_width, sheet_height), (24, 27, 32))
     draw = ImageDraw.Draw(sheet)
 
     for index, (path, timestamp) in enumerate(zip(images, timestamps)):
         with Image.open(path) as source:
-            frame = ImageOps.contain(source.convert("RGB"), (tile_width, image_height))
-        x = (index % columns) * tile_width
-        y = (index // columns) * tile_height
-        sheet.paste(frame, (x + (tile_width - frame.width) // 2,
-                            y + (image_height - frame.height) // 2))
+            frame = source.convert("RGB").resize(
+                (tile_width, image_height), Image.Resampling.LANCZOS
+            )
+        column = index % columns
+        row = index // columns
+        x = gap + column * (tile_width + gap)
+        y = gap + row * (tile_height + gap)
+        sheet.paste(frame, (x, y))
         frame.close()
+
         total_seconds = max(0, int(timestamp))
         hours, remainder = divmod(total_seconds, 3600)
         minutes, seconds = divmod(remainder, 60)
         label = f"{index + 1:03d}  {hours:02d}:{minutes:02d}:{seconds:02d}"
-        draw.rectangle((x, y + image_height, x + tile_width, y + tile_height),
+        draw.rectangle((x, y + image_height, x + tile_width - 1, y + tile_height - 1),
                        fill=(38, 42, 49))
-        draw.text((x + 8, y + image_height + 7), label, fill=(245, 247, 250))
+        draw.text((x + 6, y + image_height + 6), label, fill=(245, 247, 250))
     return sheet
 
 
