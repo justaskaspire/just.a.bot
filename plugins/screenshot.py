@@ -184,7 +184,7 @@ def _frame_times(duration: float, count: int):
     return [duration * index / (count + 1) for index in range(1, count + 1)]
 
 
-@app.on_message(filters.me & filters.command("screenshot", prefixes=P))
+@app.on_message(filters.me & filters.command("ss", prefixes=P))
 @jobs_job("Screenshot")
 async def cmd_screenshot(client, msg: Message):
     dest = msg.chat.id
@@ -193,10 +193,11 @@ async def cmd_screenshot(client, msg: Message):
 
     count = 1
     custom_time = None
+    automatic = len(args) == 1
     if len(args) > 2:
         await edit_and_schedule(msg,
-            f"Usage: reply to a video with `{P}screenshot <count>` "
-            f"or `{P}screenshot HH:MM:SS`. Any positive count is accepted."
+            f"Usage: reply to a video with `{P}ss`, `{P}ss <count>`, "
+            f"or `{P}ss HH:MM:SS`."
         )
         return
     if len(args) == 2:
@@ -209,13 +210,13 @@ async def cmd_screenshot(client, msg: Message):
             custom_time = _parse_timestamp(args[1])
             if custom_time is None:
                 await edit_and_schedule(msg,
-                    f"Invalid timestamp. Use `{P}screenshot 00:00:15` "
+                    f"Invalid timestamp. Use `{P}ss 00:00:15` "
                     "or use a valid timestamp."
                 )
                 return
 
     if not source:
-        await edit_and_schedule(msg,f"Reply to a video with `{P}screenshot`.")
+        await edit_and_schedule(msg,f"Reply to a video with `{P}ss`.")
         return
 
     media = get_media_info(source)
@@ -261,7 +262,7 @@ async def cmd_screenshot(client, msg: Message):
     free_disk = psutil.disk_usage(str(TEMP)).free
     # No fixed screenshot-count cap. Reserve an estimated 512 KiB per frame
     # so large requests fail early when available disk space is insufficient.
-    frame_reserve = count * 512 * 1024 if custom_time is None else 512 * 1024
+    frame_reserve = (36 if automatic else count) * 512 * 1024 if custom_time is None else 512 * 1024
     required = (size if size else 30 * 1024 * 1024) + max(
         20 * 1024 * 1024, frame_reserve
     )
@@ -297,7 +298,15 @@ async def cmd_screenshot(client, msg: Message):
         duration = video_info["duration"]
         original_size = input_path.stat().st_size
         original_name = media.get("name") or input_path.name
-        if custom_time is not None:
+        if automatic:
+            if duration > 180:
+                raise RuntimeError(
+                    f"Automatic mode supports videos up to 3 minutes. This video is {duration:.1f} seconds."
+                )
+            timestamps = [float(second) for second in range(5, int(duration), 5)]
+            if not timestamps:
+                timestamps = [duration / 2]
+        elif custom_time is not None:
             if custom_time >= duration:
                 raise RuntimeError(
                     f"Timestamp is outside the video. Duration: {duration:.2f} seconds."
@@ -307,9 +316,13 @@ async def cmd_screenshot(client, msg: Message):
             timestamps = _frame_times(duration, count)
 
         set_phase(user_id, "extracting")
+        extraction_note = (
+            "One frame every 5 seconds." if automatic
+            else "Frames are selected at evenly spaced points in the video."
+        )
         await status.edit(
             f"🎞 Extracting {len(timestamps)} screenshot(s)...\n"
-            "Frames are selected at evenly spaced points in the video.\n"
+            f"{extraction_note}\n"
             "Send `.cancel` to stop."
         )
 
