@@ -51,7 +51,7 @@ HELP_TEXT = """
 🔹 <code>{p}sc</code> — Stream a Telegram video into FFmpeg.
 🔹 <code>{p}cut</code> — Extract a section using start and end times.
 🔹 <code>{p}split</code> — Split a video into clips.
-🔹 <code>{p}screenshot</code> — Capture frames from a video.
+🔹 <code>{p}ss</code> — Capture frames from a video.
 🔹 <code>{p}extractaudio</code> — Extract audio from a video.
 
 ━━━━━━━━━━━━━━━━━━━━
