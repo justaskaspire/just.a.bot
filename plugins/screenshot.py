@@ -129,7 +129,7 @@ def _format_video_summary(
         "✨ Image quality: Balanced, smaller files (FFmpeg JPEG quality 5/31)\n"
         f"📦 Total screenshot size: {fmt_bytes(total_image_size)}\n"
         f"📄 Average size per screenshot: {fmt_bytes(int(average_image_size))}\n"
-        f"🔢 Screenshots delivered: {len(images)}\n"
+        f"🔢 Screenshots generated: {len(images)}\n"
         f"⏱ Total processing time: {_format_elapsed(elapsed)}"
     )
 
@@ -383,12 +383,12 @@ async def cmd_screenshot(client, msg: Message):
                 raise OperationCancelled()
             sheet_size = contact_sheet.stat().st_size
             caption = (
-                f"🧩 Contact sheet · {len(images)} frames\\n"
-                f"Grid: {columns} columns × {rows} rows\\n"
+                f"🧩 Contact sheet · {len(images)} frames\n"
+                f"Grid: {columns} columns × {rows} rows\n"
                 "Each frame is labelled with its timestamp."
             )
             await status.edit(
-                f"⬆️ Uploading contact sheet...\\n📦 {fmt_bytes(sheet_size)} · {len(images)} frames"
+                f"⬆️ Uploading contact sheet...\n📦 {fmt_bytes(sheet_size)} · {len(images)} frames"
             )
             if sheet_size <= 9 * 1024 * 1024:
                 sent = await client.send_photo(
@@ -414,13 +414,16 @@ async def cmd_screenshot(client, msg: Message):
             f"{'one contact sheet' if len(images) > 1 else 'one image'}."
         )
 
-        summary = await client.send_message(
-            dest,
-            _format_video_summary(
-                original_name, original_size, video_info, images,
-                time.monotonic() - job_started_at,
-            ),
+        summary_text = _format_video_summary(
+            original_name, original_size, video_info, images,
+            time.monotonic() - job_started_at,
         )
+        if len(images) > 1:
+            summary_text += (
+                f"\\n🧩 Contact sheet grid: {grid_info}"
+                "\\n📨 Files delivered: 1"
+            )
+        summary = await client.send_message(dest, summary_text)
         schedule_message_delete(summary)
         await asyncio.sleep(4)
         await status.delete()
