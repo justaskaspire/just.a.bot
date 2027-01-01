@@ -357,12 +357,12 @@ async def cmd_streamcompress(client, msg: Message):
             duration=int(round(output_info.get("duration") or duration)),
             width=int(output_info.get("width") or 0) or None,
             height=int(output_info.get("height") or 0) or None,
-            caption=(f"✅ **Compressed by just.a.bot**\n\n"
+            caption=(f"✓ **just.a.bot · COMPRESSION COMPLETE**\n\n"
                      f"📦 Size: {fmt_bytes(downloaded)} → {fmt_bytes(output_size)}\n"
                      f"{_savings_text(downloaded, output_size)}\n\n"
-                     f"🎬 **Original**\n{_media_line(original_info)}\n"
+                     f"**ORIGINAL FILE**\n{_media_line(original_info)}\n"
                      f"Audio: {original_info.get('audio_codec', 'unknown')} {_rate_text(original_info.get('audio_bitrate', 0))}\n\n"
-                     f"⚙️ **Compressed**\n{_media_line(output_info)}\n"
+                     f"**COMPRESSED FILE**\n{_media_line(output_info)}\n"
                      f"Audio: {output_info.get('audio_codec', 'unknown')} {_rate_text(output_info.get('audio_bitrate', 0))}\n"
                      f"CRF {crf} · medium\n\n"
                      f"⏱ Duration: {_format_duration(duration)}\n"
@@ -383,7 +383,7 @@ async def cmd_streamcompress(client, msg: Message):
         if process and process.returncode is None:
             process.terminate()
             await process.wait()
-        await safe_edit(status, "🛑 Streaming compression cancelled.")
+        await safe_edit(status, "⏹ **Operation cancelled**\nStreaming compression stopped.")
         await asyncio.sleep(3)
         await status.delete()
     except Exception as exc:
@@ -393,7 +393,7 @@ async def cmd_streamcompress(client, msg: Message):
         if process and process.returncode is None:
             process.terminate()
             await process.wait()
-        await safe_edit(status, f"❌ Streaming compression failed: `{str(exc)[:300]}`")
+        await safe_edit(status, f"✕ **Compression failed**\n `{str(exc)[:300]}`")
     finally:
         schedule_message_delete(status, delay=3 * 60 * 60)
         clear(user_id)
