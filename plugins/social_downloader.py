@@ -230,7 +230,7 @@ def _progress_text(state: dict, started: float, mode: str) -> str:
     if state.get("status") == "finished":
         phase = "Preparing upload"
     return (
-        f"**{phase}**\n{title[:90]}\n\n"
+        f"◈ **{phase}**\n{title[:90]}\n\n"
         f"{make_bar(pct)} **{pct:.1f}%**\n"
         f"📦 Size: {size_line}\n"
         f"🚀 Speed: {fmt_bytes(speed)}/s\n"
@@ -246,7 +246,7 @@ async def cmd_social_download(client, msg: Message):
     args = (msg.text or "").split()
     if len(args) < 2:
         await msg.edit(
-            f"**Social media downloader**\n\n"
+            f"◈ **just.a.bot · SOCIAL DOWNLOADS**\n\n"
             f"Usage: `{P}dl <url>` — video; Instagram /p/ auto-detects photos\n"
             f"`{P}dl <url> audio` — MP3 audio\n"
             f"`{P}dl <Instagram/TikTok url> photo` — photo(s)\n\n"
@@ -299,7 +299,7 @@ async def cmd_social_download(client, msg: Message):
     work_dir.mkdir(parents=True, exist_ok=True)
     state = {"status": "starting", "downloaded": 0, "total": 0, "speed": 0}
     started = time.monotonic()
-    status = await msg.edit("🔎 Checking link and preparing download…")
+    status = await msg.edit("◈ Checking link and preparing download…")
     user_id = client.me.id
     start_phase(user_id, "downloading")
 
