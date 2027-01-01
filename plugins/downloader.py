@@ -440,7 +440,7 @@ async def _download_and_send(client, source_msg: Message,
         time_str = f"{m}m {s:02d}s" if m else f"{s}s"
 
         await status_msg.edit(
-            f"**Completed!**\n\n"
+            f"✓ **just.a.bot · DOWNLOAD COMPLETE**\n\n"
             f"Name: `{dl_path.name}`\n"
             f"**Size:** `{fmt_bytes(file_size)}`\n"
             f"**Total time:** `{time_str}`"
@@ -453,30 +453,30 @@ async def _download_and_send(client, source_msg: Message,
         # #aqui: Aquí decides el mensaje según la fase
         phase = get_phase(user_id)
         if not phase:
-            msg = "**Operation cancelled**"
+            msg = "⏹ **Operation cancelled**"
         elif phase == "downloading":
-            msg = " **Download cancelled**"
+            msg = "⏹ **Download cancelled**"
         else:
-            msg = "**Upload cancelled**"
+            msg = "⏹ **Upload cancelled**"
 
         await status_msg.edit(msg)
         await asyncio.sleep(2)
         await status_msg.delete()
     
     except FloodWait as e:
-        await status_msg.edit(f" **Flood wait:** wait `{e.value}s` and try again.")
+        await status_msg.edit(f"⚠️ **Telegram rate limit** wait `{e.value}s` and try again.")
         return False
     except ChannelPrivate:
-        await status_msg.edit("**Private channel** — join the channel first, then try again.")
+        await status_msg.edit("⚠️ **Private channel** — join the channel first, then try again.")
         return False
     except (PeerIdInvalid, ValueError) as e:
-        await status_msg.edit(f"**Chat not found:** `{e}`")
+        await status_msg.edit(f"✕ **Chat not found** `{e}`")
         return False
     except RPCError as e:
-        await status_msg.edit(f"**Error RPC:** `{e}`")
+        await status_msg.edit(f"✕ **Telegram request failed** `{e}`")
         return False
     except Exception as e:
-        await status_msg.edit(f"**Unexpected error:** `{e}`")
+        await status_msg.edit(f"✕ **Download failed** `{e}`")
         return False
     finally:
         # The jobs worker owns cancellation-state cleanup. Keep it alive across
