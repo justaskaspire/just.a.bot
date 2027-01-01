@@ -25,51 +25,55 @@ P = Config.CMD_PREFIX
 VERSION = "v0.6.0"
 
 HELP_TEXT = """
-🎆✨ HAPPY NEW YEAR 2027 ✨🎆
-        🤖 JUSTABOT · {version}
-       Your personal Telegram toolkit
+◈ <b>just.a.bot</b> · 2027
+YOUR TELEGRAM WORKSPACE
 
-━━━━━━━━━━━━━━━━━━━━
-📥 DOWNLOAD & FORWARD
-🔹 <code>{p}dl</code> — Download media from YouTube, Instagram and TikTok.
-🔹 <code>{p}get</code> — Download media from a Telegram message or link.
-🔹 <code>{p}batch</code> — Download a range of Telegram messages.
-🔹 <code>{p}ren</code> — Forward messages from a linked message ID.
-🔹 <code>{p}renfull</code> — Forward with original source attribution.
+A focused collection of tools
+for media processing and Telegram.
 
-━━━━━━━━━━━━━━━━━━━━
-🔎 INFO & SEARCH
-🔹 <code>{p}info</code> — User or replied-media information.
-🔹 <code>{p}size</code> — Show file size.
-🔹 <code>{p}ffprobe</code> — Inspect media technical details.
-🔹 <code>{p}find &lt;query&gt;</code> — Search messages across your Telegram chats.
-🔹 <code>{p}id</code> — Get Telegram IDs.
+━━━━━━━━━━━━━━━━━━
 
-━━━━━━━━━━━━━━━━━━━━
-🎬 VIDEO TOOLS
-🔹 <code>{p}cp</code> — Compress one video or a batch.
-🔹 <code>{p}sc</code> — Stream a Telegram video into FFmpeg.
-🔹 <code>{p}cut</code> — Extract a section using start and end times.
-🔹 <code>{p}split</code> — Split a video into clips.
-🔹 <code>{p}ss</code> — Capture frames from a video.
-🔹 <code>{p}extractaudio</code> — Extract audio from a video.
+<b>01 / DOWNLOADS</b>
+<code>{p}dl</code>  YouTube, Instagram and TikTok
+<code>{p}get</code>  Download Telegram media
+<code>{p}batch</code>  Download message ranges
+<code>{p}ren</code>  Forward messages
+<code>{p}renfull</code>  Forward with attribution
 
-━━━━━━━━━━━━━━━━━━━━
-⚙️ JOB CONTROL
-🔹 <code>{p}jobs</code> — View running, waiting and recent jobs.
-🔹 <code>{p}pausejobs</code> — Pause after the current job finishes.
-🔹 <code>{p}startjobs</code> — Resume waiting jobs.
-🔹 <code>{p}clearjobs</code> — Remove all waiting jobs.
-🔹 <code>{p}canceljob ID</code> — Cancel one waiting job.
-🔹 <code>{p}cancel</code> — Stop the running job. Waiting jobs stay queued.
+<b>02 / MEDIA TOOLS</b>
+<code>{p}cp</code>  Compress video
+<code>{p}sc</code>  Stream compression
+<code>{p}cut</code>  Extract a video section
+<code>{p}split</code>  Split video into clips
+<code>{p}ss</code>  Capture video frames
+<code>{p}extractaudio</code>  Extract audio
 
-━━━━━━━━━━━━━━━━━━━━
-🖥️ SYSTEM
-🔹 <code>{p}storage</code> — Inspect temporary storage.
-🔹 <code>{p}ping</code> — Check Telegram latency.
-🔹 <code>{p}status</code> — Show bot and system status.
+<b>03 / SEARCH & INFO</b>
+<code>{p}find</code>  Search Telegram messages
+<code>{p}info</code>  User or media information
+<code>{p}inspect</code>  Inspect a message
+<code>{p}id</code>  Telegram IDs
+<code>{p}size</code>  File size
+<code>{p}ffprobe</code>  Media details
 
-       🥂 Cheers to a fresh year!
+<b>04 / JOB CONTROL</b>
+<code>{p}jobs</code>  Running and waiting jobs
+<code>{p}pausejobs</code>  Pause the queue
+<code>{p}startjobs</code>  Resume the queue
+<code>{p}clearjobs</code>  Clear waiting jobs
+<code>{p}canceljob</code>  Cancel a waiting job
+<code>{p}cancel</code>  Stop the active job
+
+<b>05 / SYSTEM</b>
+<code>{p}ping</code>  Telegram latency
+<code>{p}status</code>  System status
+<code>{p}storage</code>  Storage dashboard
+<code>{p}clear_storage</code>  Clear temporary files
+
+━━━━━━━━━━━━━━━━━━
+
+Prefix: <code>{p}</code>
+Edition: <b>2027</b>
 """.strip()
 
 
