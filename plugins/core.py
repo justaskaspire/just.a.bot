@@ -224,17 +224,17 @@ async def _system_report():
     cpu_note = "Container CPU quota: unavailable" if not cpu_limit else f"Container quota: {cpu_limit:.3f} vCPU"
 
     return (
-        "◈ **just.a.bot · SYSTEM STATUS**\\n"
-        f"\\n**🖥 CPU · System-visible**\\n"
-        f"Total: 100%\\nUsed: {cpu_used_text}\\nAvailable: {cpu_available_text}\\n"
-        f"Bot: {process_cpu_text}\\n"
-        f"\\n**🧠 RAM · {ram_scope}**\\n{ram_text}\\n"
-        f"Bot: {process_ram_text}\\n"
-        f"\\n**💾 DISK · Filesystem**\\n{disk_text}\\n"
-        f"\\n**📦 TEMP**\\n{temp_files} files · {fmt_bytes(temp_bytes)}\\n"
-        f"\\n**⚙️ PROCESS**\\nPID: {process.pid} · Threads: {threads}\\n"
-        f"Uptime: {_duration(time.time() - START_TIME)}\\n"
-        f"\\n**🐍 ENVIRONMENT**\\nPython {platform.python_version()} · {platform.system()} {platform.release()}\\n"
+        "◈ **just.a.bot · SYSTEM STATUS**\n"
+        f"\n**🖥 CPU · System-visible**\n"
+        f"Total: 100%\nUsed: {cpu_used_text}\nAvailable: {cpu_available_text}\n"
+        f"Bot: {process_cpu_text}\n"
+        f"\n**🧠 RAM · {ram_scope}**\n{ram_text}\n"
+        f"Bot: {process_ram_text}\n"
+        f"\n**💾 DISK · Filesystem**\n{disk_text}\n"
+        f"\n**📦 TEMP**\n{temp_files} files · {fmt_bytes(temp_bytes)}\n"
+        f"\n**⚙️ PROCESS**\nPID: {process.pid} · Threads: {threads}\n"
+        f"Uptime: {_duration(time.time() - START_TIME)}\n"
+        f"\n**🐍 ENVIRONMENT**\nPython {platform.python_version()} · {platform.system()} {platform.release()}\n"
         f"_{cpu_note}_"
     )
 
