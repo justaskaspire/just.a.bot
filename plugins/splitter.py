@@ -135,7 +135,7 @@ async def cmd_split(client, msg: Message):
     input_suffix = suffix if re.fullmatch(r"\.[a-zA-Z0-9]{1,8}", suffix or "") else ".bin"
     input_path = work_dir / f"source{input_suffix}"
     output_pattern = work_dir / "part_%03d.mp4"
-    status = await client.send_message(dest, "⬇️ Downloading video for splitting...")
+    status = await client.send_message(dest, "📥 Downloading source video")
     process = None
     work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -172,7 +172,7 @@ async def cmd_split(client, msg: Message):
         # Segment boundaries are keyframe-aligned and can differ slightly from exact minute marks.
         set_phase(user_id, "splitting")
         await status.edit(
-            "✂️ Splitting video...\n"
+            "◈ Splitting video\n"
             f"Duration: {int(duration // 60)}m {int(duration % 60)}s\n"
             f"Clip length: {minutes} minutes\n"
             f"Expected clips: {expected_parts}\n"
