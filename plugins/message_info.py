@@ -187,7 +187,7 @@ def _text_block(message):
 async def inspect_message(client, msg: Message):
     target = msg.reply_to_message
     if not target:
-        result = await msg.edit(f"Reply to any Telegram message with <code>{escape(P)}inspect</code>.")
+        result = await msg.edit(f"◈ **just.a.bot · MESSAGE INSPECTION**\n\nReply to any Telegram message with <code>{escape(P)}inspect</code>.")
         schedule_message_delete(result, delay=60)
         return
 
