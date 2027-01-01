@@ -199,7 +199,7 @@ async def _system_report():
     process_ram_text = fmt_bytes(process_ram) if process_ram is not None else "Unavailable"
 
     return (
-        "🎆 **JUSTABOT 2027 · RESOURCE STATUS**\n"
+        "◈ **just.a.bot · SYSTEM STATUS**\n"
         f"\n**🖥 CPU (CONTAINER)**\nUsage: {cpu_text}\nQuota: {cpu_limit_text}\n"
         f"\n**🧠 RAM (CONTAINER)**\n{ram_text}\n"
         f"\n**💾 DISK (FILESYSTEM)**\n{disk_text}\n"
@@ -216,8 +216,8 @@ async def _system_report():
 @app.on_message(filters.me & filters.command("ping", prefixes=P))
 async def cmd_ping(_, msg: Message):
     t0 = time.time()
-    m = await msg.edit("Pong!")
-    result = await m.edit(f"**Pong!** {((time.time() - t0) * 1000):.1f} ms")
+    m = await msg.edit("◈ Checking Telegram connection…")
+    result = await m.edit(f"✓ **just.a.bot · Connection** {((time.time() - t0) * 1000):.1f} ms")
     schedule_message_delete(result, delay=60)
 
 
@@ -272,7 +272,7 @@ async def cmd_info(client, msg: Message):
     scam = "Yes" if getattr(u, "is_scam", False) else "No"
     fake = "Yes" if getattr(u, "is_fake", False) else "No"
     result = await msg.edit(
-        f"**USER INFORMATION**\n\nName: {name}\nUsername: {mention}\n"
+        f"◈ **just.a.bot · USER INFORMATION**\n\nName: {name}\nUsername: {mention}\n"
         f"ID: {u.id}\nDC: {dc}\nPremium: {premium}\nBot: {bot_flag}\n"
         f"Deleted: {deleted}\nScam: {scam}\nFake: {fake}"
     )
@@ -284,7 +284,7 @@ async def cmd_status(_, msg: Message):
         result = await msg.edit(await _system_report())
         schedule_message_delete(result, delay=60)
     except Exception as exc:
-        await msg.edit(f"❌ Could not read system statistics: {str(exc)[:250]}")
+        await msg.edit(f"✕ **System status unavailable** {str(exc)[:250]}")
 
 
 @app.on_message(filters.me & filters.command("clear_storage", prefixes=P))
@@ -326,7 +326,7 @@ async def cmd_clear_storage(client, msg: Message):
             except OSError:
                 errors += 1
         result = await msg.edit(
-            "🧹 **Temporary storage cleared**\n\n"
+            "✓ **just.a.bot · Storage cleared**\n\n"
             f"Files removed: {deleted_files}\nFolders removed: {deleted_dirs}\n"
             f"Space freed: {fmt_bytes(freed_bytes)}\n"
             "Scope: every item inside temp/ (regardless of age).\n"
