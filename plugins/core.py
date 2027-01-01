@@ -142,21 +142,41 @@ async def _system_report():
     cpu_limit = _cgroup_cpu_limit()
     container_cpu_before = _cgroup_cpu_usage()
     process_cpu_before = process.cpu_times()
+    system_cpu_before = psutil.cpu_times()
     sample_started = time.monotonic()
     await asyncio.sleep(0.5)
     sample_elapsed = max(0.001, time.monotonic() - sample_started)
     container_cpu_after = _cgroup_cpu_usage()
     process_cpu_after = process.cpu_times()
+    system_cpu_after = psutil.cpu_times()
 
     if container_cpu_before is not None and container_cpu_after is not None:
         used_seconds = max(0.0, (container_cpu_after - container_cpu_before) / 1_000_000)
         if cpu_limit:
             cpu_percent = max(0.0, used_seconds / sample_elapsed / cpu_limit * 100)
-            cpu_text = f"{cpu_percent:.1f}% of quota over {sample_elapsed:.2f}s sample"
+            container_cpu_text = f"{cpu_percent:.1f}% of quota"
         else:
-            cpu_text = f"{used_seconds * 1000:.1f} ms CPU time during {sample_elapsed:.2f}s sample; quota unavailable"
+            container_cpu_text = f"{used_seconds * 1000:.1f} ms CPU time; quota unavailable"
     else:
-        cpu_text = "Unavailable (container CPU counters not exposed)"
+        container_cpu_text = "Unavailable (container CPU counters not exposed)"
+
+    # psutil's CPU counters describe the system visible to the container,
+    # not necessarily the container's own CPU allocation.
+    try:
+        system_total = sum(system_cpu_after)
+        system_before_total = sum(system_cpu_before)
+        total_delta = max(0.0, system_total - system_before_total)
+        idle_delta = max(0.0, system_cpu_after.idle - system_cpu_before.idle)
+        system_cpu_percent = (
+            max(0.0, min(100.0, (total_delta - idle_delta) / total_delta * 100))
+            if total_delta > 0 else None
+        )
+        system_cpu_text = (
+            f"{system_cpu_percent:.1f}% (system-visible)"
+            if system_cpu_percent is not None else "Unavailable"
+        )
+    except (psutil.Error, AttributeError, TypeError):
+        system_cpu_text = "Unavailable"
 
     try:
         process_cpu_seconds = (
@@ -176,12 +196,22 @@ async def _system_report():
         ram_used, ram_limit = memory
         ram_percent = ram_used / ram_limit * 100
         ram_text = (
-            f"Used: {fmt_bytes(ram_used)} / Limit: {fmt_bytes(ram_limit)} "
+            f"Container: {fmt_bytes(ram_used)} / {fmt_bytes(ram_limit)} "
             f"({ram_percent:.1f}%)\n"
-            f"Available by cgroup accounting: {fmt_bytes(max(0, ram_limit - ram_used))}"
+            f"Container available: {fmt_bytes(max(0, ram_limit - ram_used))}"
         )
     else:
-        ram_text = "Unavailable (container memory counters/limit not exposed)"
+        # Do not mislabel host/system memory as container memory.
+        ram_text = "Container: Unavailable (cgroup memory counters/limit not exposed)"
+        try:
+            system_memory = psutil.virtual_memory()
+            ram_text += (
+                f"\nSystem-visible: {fmt_bytes(system_memory.used)} / "
+                f"{fmt_bytes(system_memory.total)} ({system_memory.percent:.1f}%)"
+                f"\nSystem-visible available: {fmt_bytes(system_memory.available)}"
+            )
+        except (psutil.Error, OSError):
+            ram_text += "\nSystem-visible memory: Unavailable"
 
     try:
         disk = psutil.disk_usage(os.path.abspath("temp"))
@@ -200,8 +230,9 @@ async def _system_report():
 
     return (
         "◈ **just.a.bot · SYSTEM STATUS**\n"
-        f"\n**🖥 CPU (CONTAINER)**\nUsage: {cpu_text}\nQuota: {cpu_limit_text}\n"
-        f"\n**🧠 RAM (CONTAINER)**\n{ram_text}\n"
+        f"\n**🖥 CPU**\nContainer: {container_cpu_text}\n"
+        f"System-visible: {system_cpu_text}\nBot process: {process_cpu_text}\nQuota: {cpu_limit_text}\n"
+        f"\n**🧠 RAM**\n{ram_text}\n"
         f"\n**💾 DISK (FILESYSTEM)**\n{disk_text}\n"
         f"\n**📦 TEMP FOLDER**\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\n"
         f"\n**⚙️ BOT PROCESS**\nPID: {process.pid}\n"
