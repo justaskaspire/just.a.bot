@@ -116,7 +116,7 @@ def _format_progress(current: int, total: int, elapsed: float, success: int, fai
     eta = (elapsed / current) * (total - current) if current > 0 else 0
     
     return (
-        f"**FORWARDING.**\n\n"
+        f"◈ **just.a.bot · FORWARDING**\n\n"
         f"`{bar}` **{percent:.1f}%**\n\n"
         f"**Progress:** `{current}` / `{total}`\n"
         f"**Time** `{int(elapsed)}s`\n"
@@ -198,7 +198,7 @@ async def cmd_rename_forward(client, msg: Message):
     # Mensaje de inicio
     status_msg = await client.send_message(
         dest_chat,
-        f"**Starting forwarding (without source attribution)**\n\n"
+        f"◈ **just.a.bot · FORWARDING**\nMode: without source attribution\n\n"
         f"**Messages:** `{total}`\n"
         f"**Source:** `{from_chat}`\n"
         f"**Range:** `{start_id}` → `{start_id + total - 1}`"
@@ -251,7 +251,7 @@ async def cmd_rename_forward(client, msg: Message):
     minutes, seconds = divmod(elapsed, 60)
     
     final_text = (
-        f"**Forwarding completed (without source attribution)**\n\n"
+        f"✓ **just.a.bot · FORWARDING COMPLETE**\nWithout source attribution\n\n"
         f"**Total:** `{total}`\n"
         f"**Successful:** `{success}`\n"
         f"**Failed:** `{failed}`\n"
@@ -361,7 +361,7 @@ async def cmd_forward_with_cite(client, msg: Message):
     minutes, seconds = divmod(elapsed, 60)
     
     final_text = (
-        f"**Forwarding completed (WITH source attribution)**\n\n"
+        f"✓ **just.a.bot · FORWARDING COMPLETE**\nWith source attribution\n\n"
         f"**Successful:** `{success}`\n"
         f"**Failed:** `{failed}`\n"
         f"**Time:** `{minutes}m {seconds:02d}s`"
