@@ -224,7 +224,7 @@ async def cmd_extract_audio(client, msg: Message):
             f"⬆️ Uploading {fmt.upper()} audio...\n"
             f"Output: {fmt_bytes(actual_output)}"
         )
-        caption = f"🎵 **Audio extracted**\nFormat: {fmt.upper()}\nSize: {fmt_bytes(actual_output)}"
+        caption = f"✓ **just.a.bot · AUDIO EXTRACTED**\nFormat: {fmt.upper()}\nSize: {fmt_bytes(actual_output)}"
         upload_args = (status, time.time(), [0.0], "Upload", f"Audio ({fmt.upper()})", user_id, client)
         if fmt in ("mp3", "m4a"):
             sent = await client.send_audio(
@@ -246,12 +246,12 @@ async def cmd_extract_audio(client, msg: Message):
         if process and process.returncode is None:
             process.terminate()
             await process.wait()
-        await safe_edit(status, "🛑 Audio extraction cancelled.")
+        await safe_edit(status, "⏹ **Operation cancelled**\nAudio extraction stopped.")
         await asyncio.sleep(3)
         await status.delete()
     except Exception as e:
         try:
-            await safe_edit(status, f"❌ Audio extraction failed: `{str(e)[:250]}`")
+            await safe_edit(status, f"✕ **Audio extraction failed**\n `{str(e)[:250]}`")
         except Exception:
             pass
     finally:
