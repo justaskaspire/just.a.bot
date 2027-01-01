@@ -118,13 +118,13 @@ def _format_video_summary(
     total_image_size = sum(image_sizes)
     average_image_size = total_image_size / len(image_sizes) if image_sizes else 0
     return (
-        "📋 Screenshot source info\n"
+        "◈ just.a.bot · SCREENSHOT REPORT\n"
         f"🎞 File: {name}\n"
         f"📦 Original video size: {fmt_bytes(size)}\n"
         f"⏱ Duration: {duration}\n"
         f"📐 Original video resolution: {resolution}\n"
         f"🗂 Video format: {container}\n"
-        "\n📸 Screenshot output\n"
+        "\n\nSCREENSHOT OUTPUT\n"
         "🖼 Extracted frames: temporary full-resolution PNG (lossless)\n"
         f"📐 Screenshot resolution: {resolution}\n"
         f"📦 Temporary extracted PNG size: {fmt_bytes(total_image_size)}\n"
