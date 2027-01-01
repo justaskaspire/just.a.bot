@@ -165,7 +165,7 @@ async def cmd_cut(client, msg: Message):
         return
 
     await msg.delete()
-    status = await client.send_message(dest, "⬇️ Downloading video for cutting...")
+    status = await client.send_message(dest, "📥 Downloading source video")
     process = None
 
     try:
@@ -294,14 +294,14 @@ async def cmd_cut(client, msg: Message):
             process.terminate()
             await process.wait()
         try:
-            await status.edit("🛑 Video cutting cancelled.")
+            await status.edit("⏹ **Operation cancelled**\nVideo cutting stopped.")
             await asyncio.sleep(3)
             await status.delete()
         except Exception:
             pass
     except Exception as exc:
         try:
-            await status.edit(f"❌ Cut failed: {str(exc)[:700]}")
+            await status.edit(f"✕ **Video cut failed**\n {str(exc)[:700]}")
         except Exception:
             pass
     finally:
