@@ -2,6 +2,7 @@ from pyrogram import idle
 
 from bot import app
 from plugins.hello import *
+from terminal.bridge import bridge
 from utils.message_cleanup import start_cleanup_worker, stop_cleanup_worker
 
 
@@ -22,9 +23,12 @@ async def run():
     await app.start()
     try:
         await start_cleanup_worker(app)
+        await bridge.start()
+        print("◈ Terminal bridge online · local socket · permission 600", flush=True)
         print(STARTUP_BANNER, flush=True)
         await idle()
     finally:
+        await bridge.stop()
         await stop_cleanup_worker()
         await app.stop()
         print("\033[1;33m🥂 just.a.bot · Session ended\033[0m", flush=True)
