@@ -137,7 +137,7 @@ def _cgroup_cpu_usage():
 
 
 async def _system_report():
-    # Take two real samples over a short interval; do not reuse stale CPU readings.
+    # Sample CPU counters twice so the report shows measured usage, not stale values.
     process = psutil.Process(os.getpid())
     cpu_limit = _cgroup_cpu_limit()
     container_cpu_before = _cgroup_cpu_usage()
@@ -150,33 +150,25 @@ async def _system_report():
     process_cpu_after = process.cpu_times()
     system_cpu_after = psutil.cpu_times()
 
-    if container_cpu_before is not None and container_cpu_after is not None:
-        used_seconds = max(0.0, (container_cpu_after - container_cpu_before) / 1_000_000)
-        if cpu_limit:
-            cpu_percent = max(0.0, used_seconds / sample_elapsed / cpu_limit * 100)
-            container_cpu_text = f"{cpu_percent:.1f}% of quota"
-        else:
-            container_cpu_text = f"{used_seconds * 1000:.1f} ms CPU time; quota unavailable"
-    else:
-        container_cpu_text = "Unavailable (container CPU counters not exposed)"
-
-    # psutil's CPU counters describe the system visible to the container,
-    # not necessarily the container's own CPU allocation.
+    # System-visible CPU is normalized to 100%, independent of core count.
     try:
-        system_total = sum(system_cpu_after)
-        system_before_total = sum(system_cpu_before)
-        total_delta = max(0.0, system_total - system_before_total)
+        total_delta = max(0.0, sum(system_cpu_after) - sum(system_cpu_before))
         idle_delta = max(0.0, system_cpu_after.idle - system_cpu_before.idle)
-        system_cpu_percent = (
+        cpu_used = (
             max(0.0, min(100.0, (total_delta - idle_delta) / total_delta * 100))
             if total_delta > 0 else None
         )
-        system_cpu_text = (
-            f"{system_cpu_percent:.1f}% (system-visible)"
-            if system_cpu_percent is not None else "Unavailable"
-        )
     except (psutil.Error, AttributeError, TypeError):
-        system_cpu_text = "Unavailable"
+        cpu_used = None
+
+    cpu_used_text = f"{cpu_used:.1f}%" if cpu_used is not None else "Unavailable"
+    cpu_available_text = f"{100.0 - cpu_used:.1f}%" if cpu_used is not None else "Unavailable"
+
+    if container_cpu_before is not None and container_cpu_after is not None:
+        container_cpu_ms = max(0.0, container_cpu_after - container_cpu_before) / 1000
+        container_cpu_text = f"{container_cpu_ms:.1f} ms / sample"
+    else:
+        container_cpu_text = "Unavailable"
 
     try:
         process_cpu_seconds = (
@@ -184,7 +176,7 @@ async def _system_report():
             - (process_cpu_before.user + process_cpu_before.system)
         )
         process_cpu_percent = max(0.0, process_cpu_seconds / sample_elapsed * 100)
-        process_cpu_text = f"{process_cpu_percent:.1f}% of one CPU core during sample"
+        process_cpu_text = f"{process_cpu_percent:.1f}%"
         process_ram = process.memory_info().rss
         threads = process.num_threads()
     except (psutil.Error, OSError):
@@ -193,54 +185,57 @@ async def _system_report():
 
     memory = _cgroup_memory()
     if memory:
-        ram_used, ram_limit = memory
-        ram_percent = ram_used / ram_limit * 100
-        ram_text = (
-            f"Container: {fmt_bytes(ram_used)} / {fmt_bytes(ram_limit)} "
-            f"({ram_percent:.1f}%)\n"
-            f"Container available: {fmt_bytes(max(0, ram_limit - ram_used))}"
-        )
+        ram_used, ram_total = memory
+        ram_available = max(0, ram_total - ram_used)
+        ram_scope = "Container"
     else:
-        # Do not mislabel host/system memory as container memory.
-        ram_text = "Container: Unavailable (cgroup memory counters/limit not exposed)"
         try:
             system_memory = psutil.virtual_memory()
-            ram_text += (
-                f"\nSystem-visible: {fmt_bytes(system_memory.used)} / "
-                f"{fmt_bytes(system_memory.total)} ({system_memory.percent:.1f}%)"
-                f"\nSystem-visible available: {fmt_bytes(system_memory.available)}"
-            )
+            ram_total = system_memory.total
+            ram_used = system_memory.used
+            ram_available = system_memory.available
+            ram_scope = "System-visible"
         except (psutil.Error, OSError):
-            ram_text += "\nSystem-visible memory: Unavailable"
+            ram_total = ram_used = ram_available = None
+            ram_scope = "System-visible"
+
+    if ram_total is not None:
+        ram_percent = ram_used / ram_total * 100 if ram_total else 0
+        ram_text = (
+            f"Total: {fmt_bytes(ram_total)}\n"
+            f"Used: {fmt_bytes(ram_used)} ({ram_percent:.1f}%)\n"
+            f"Available: {fmt_bytes(ram_available)}"
+        )
+    else:
+        ram_text = "Total: Unavailable\nUsed: Unavailable\nAvailable: Unavailable"
 
     try:
         disk = psutil.disk_usage(os.path.abspath("temp"))
         disk_text = (
-            f"Filesystem total: {fmt_bytes(disk.total)}\n"
+            f"Total: {fmt_bytes(disk.total)}\n"
             f"Used: {fmt_bytes(disk.used)} ({disk.percent:.1f}%)\n"
-            f"Free: {fmt_bytes(disk.free)}\n"
-            "Note: OS filesystem figures; Bothosting account quota may be different."
+            f"Available: {fmt_bytes(disk.free)}"
         )
     except (OSError, ValueError):
-        disk_text = "Unavailable (filesystem statistics could not be read)"
+        disk_text = "Total: Unavailable\nUsed: Unavailable\nAvailable: Unavailable"
 
     temp_bytes, temp_files = _temp_usage()
-    cpu_limit_text = f"{cpu_limit:.3f} vCPU quota" if cpu_limit else "Unavailable"
     process_ram_text = fmt_bytes(process_ram) if process_ram is not None else "Unavailable"
+    cpu_note = "Container CPU quota: unavailable" if not cpu_limit else f"Container quota: {cpu_limit:.3f} vCPU"
 
     return (
-        "◈ **just.a.bot · SYSTEM STATUS**\n"
-        f"\n**🖥 CPU**\nContainer: {container_cpu_text}\n"
-        f"System-visible: {system_cpu_text}\nBot process: {process_cpu_text}\nQuota: {cpu_limit_text}\n"
-        f"\n**🧠 RAM**\n{ram_text}\n"
-        f"\n**💾 DISK (FILESYSTEM)**\n{disk_text}\n"
-        f"\n**📦 TEMP FOLDER**\nFiles: {temp_files} | Size: {fmt_bytes(temp_bytes)}\n"
-        f"\n**⚙️ BOT PROCESS**\nPID: {process.pid}\n"
-        f"RAM: {process_ram_text} | Threads: {threads}\n"
-        f"CPU: {process_cpu_text}\n"
-        f"\n**⏱ UPTIME**\nBot: {_duration(time.time() - START_TIME)}\n"
-        f"\n**🐍 SOFTWARE**\nPython: {platform.python_version()}\n"
-        f"OS: {platform.platform()}"
+        "◈ **just.a.bot · SYSTEM STATUS**\\n"
+        f"\\n**🖥 CPU · System-visible**\\n"
+        f"Total: 100%\\nUsed: {cpu_used_text}\\nAvailable: {cpu_available_text}\\n"
+        f"Bot: {process_cpu_text}\\n"
+        f"\\n**🧠 RAM · {ram_scope}**\\n{ram_text}\\n"
+        f"Bot: {process_ram_text}\\n"
+        f"\\n**💾 DISK · Filesystem**\\n{disk_text}\\n"
+        f"\\n**📦 TEMP**\\n{temp_files} files · {fmt_bytes(temp_bytes)}\\n"
+        f"\\n**⚙️ PROCESS**\\nPID: {process.pid} · Threads: {threads}\\n"
+        f"Uptime: {_duration(time.time() - START_TIME)}\\n"
+        f"\\n**🐍 ENVIRONMENT**\\nPython {platform.python_version()} · {platform.system()} {platform.release()}\\n"
+        f"_{cpu_note}_"
     )
 
 
