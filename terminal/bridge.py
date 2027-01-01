@@ -7,6 +7,7 @@ import stat
 from pathlib import Path
 
 from bot import app
+from config import Config
 
 SOCKET_PATH = Path(__file__).resolve().parent.parent / "temp" / "terminal.sock"
 MAX_REQUEST_BYTES = 64 * 1024
@@ -103,10 +104,24 @@ class TerminalBridge:
                 raise ValueError("Message exceeds Telegram's 4096-character limit")
 
             sent = await app.send_message(chat_id, message)
+            command_executed = False
+
+            # Messages sent through the API do not reliably re-enter this
+            # client's own incoming update handlers. Route only terminal
+            # requests for .status directly to the existing status handler.
+            command = message.strip()
+            is_saved_messages = str(chat_id).strip().lower() == "me"
+            if is_saved_messages and command == f"{Config.CMD_PREFIX}status":
+                from plugins.core import cmd_status
+
+                await cmd_status(app, sent)
+                command_executed = True
+
             return {
                 "ok": True,
                 "message_id": sent.id,
                 "chat_id": sent.chat.id,
+                "command_executed": command_executed,
             }
 
         raise ValueError("Unknown action. Use send, status, or me.")
