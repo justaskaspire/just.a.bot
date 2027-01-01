@@ -53,7 +53,7 @@ def _dashboard():
     disk, temp_bytes, temp_files, safe_free, health = _snapshot()
     used_percent = (disk.used / disk.total * 100) if disk.total else 0
     return (
-        "💾 **JUSTABOT STORAGE MANAGER**\n\n"
+        "◈ **just.a.bot · STORAGE**\n\n"
         f"**Health:** {health}\n\n"
         "**Filesystem**\n"
         f"Total: {fmt_bytes(disk.total)}\n"
@@ -64,7 +64,7 @@ def _dashboard():
         "**Temporary files**\n"
         f"Files: {temp_files}\n"
         f"Size: {fmt_bytes(temp_bytes)}\n\n"
-        "⚠️ Filesystem figures may differ from the hosting provider's account quota.\n\n"
+        "ⓘ Filesystem figures might differ from your host account quota.\n\n"
         f"Command: {P}storage reserve"
     )
 
