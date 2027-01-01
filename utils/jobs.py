@@ -69,7 +69,7 @@ def jobs_job(label):
             _waiting_jobs.append(job)
             position = len(_waiting_jobs) + (1 if _active else 0)
             notice = await msg.reply_text(
-                f"🎆 Added to the 2027 jobs queue\nJob: #{job['id']} — {label}\n"
+                f"◈ just.a.bot · Job queued\nJob: #{job['id']} — {label}\n"
                 f"Position: {position}\nOnly one heavy job runs at a time. "
                 f"Use {P}jobs to check."
             )
@@ -99,9 +99,9 @@ def cancel_active_job():
 @app.on_message(filters.me & filters.command("cancel", prefixes=P))
 async def cancel_running_job(_, msg: Message):
     if cancel_active_job():
-        await edit_and_schedule(msg,"🛑 Cancellation requested for the running job. Waiting jobs will continue afterward.")
+        await edit_and_schedule(msg,"⏹ Cancellation requested. The active job will stop. Waiting jobs remain queued.")
     else:
-        await edit_and_schedule(msg,"There is no running job to cancel.")
+        await edit_and_schedule(msg,"ⓘ No active job to cancel.")
 
 
 def _format_jobs():
@@ -121,7 +121,7 @@ def _format_jobs():
 
 @app.on_message(filters.me & filters.command("jobs", prefixes=P))
 async def jobs_status(_, msg: Message):
-    await edit_and_schedule(msg,"🎆 just.a.bot · 2027\n📋 Media jobs\n\n" + _format_jobs())
+    await edit_and_schedule(msg,"◈ just.a.bot · JOBS\n📋 Media jobs\n\n" + _format_jobs())
 
 
 @app.on_message(filters.me & filters.command("pausejobs", prefixes=P))
@@ -129,7 +129,7 @@ async def pause_jobs(_, msg: Message):
     global _paused
     _paused = True
     _resume_event.clear()
-    await edit_and_schedule(msg,"⏸ Jobs paused. The current job will finish; waiting jobs will not start.")
+    await edit_and_schedule(msg,"Ⅱ Queue paused. The active job will finish. Waiting jobs stay queued.")
 
 
 @app.on_message(filters.me & filters.command("startjobs", prefixes=P))
@@ -137,7 +137,7 @@ async def resume_jobs(_, msg: Message):
     global _paused
     _paused = False
     _resume_event.set()
-    await edit_and_schedule(msg,"▶️ Jobs resumed. Waiting jobs will continue in their original order.")
+    await edit_and_schedule(msg,"▶ Queue resumed. Waiting jobs continue in their original order.")
     await _ensure_worker()
 
 
