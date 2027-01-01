@@ -175,7 +175,7 @@ async def cmd_ffprobe(client, msg: Message):
         result = await status.edit("\n".join(lines), parse_mode=ParseMode.HTML)
         schedule_message_delete(result)
     except Exception as exc:
-        result = await status.edit(f"✕ **Media inspection failed**\n {escape(str(exc)[:220])}", parse_mode=ParseMode.HTML)
+        result = await status.edit(f"✕ <b>Media inspection failed</b>\n {escape(str(exc)[:220])}", parse_mode=ParseMode.HTML)
         schedule_message_delete(result)
     finally:
         schedule_message_delete(status, delay=3 * 60 * 60)
