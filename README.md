@@ -1,12 +1,12 @@
-# 🎆 just.a.bot | New Year 2027
+# ◈ just.a.bot | Edition 2027
 
-Your personal Telegram toolkit for media, search and account utilities.
+Your Telegram workspace for media processing, downloads, search and utilities.
 
 A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com/Levonew-LVR/Userbot-by-levo), copied with permission from the original author and developed independently.
 
-> ✨ A fresh year. A cleaner workflow. The same focus on reliable tools.
+> One workspace. Your Telegram tools.
 
-## 🎯 Features
+## ◈ Features
 
 - 📥 Download media from YouTube, Instagram and TikTok.
 - 📩 Download Telegram media from messages and links, including batch downloads.
@@ -22,13 +22,13 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 
 AI chat, AI provider integrations, text-to-speech and message translation have been removed.
 
-## 🧰 Requirements
+## Requirements
 
 - Python 3.10+
 - FFmpeg and FFprobe installed on the host
 - Python packages from `requirements.txt`
 
-## 🚀 Setup
+## Setup
 
 1. Install Python and FFmpeg/FFprobe.
 2. Create and activate a virtual environment.
@@ -38,7 +38,7 @@ AI chat, AI provider integrations, text-to-speech and message translation have b
 
 Never commit `.env`, session strings, or Telegram session files. A session string grants access to your Telegram account.
 
-## ⚙️ Configuration
+## Configuration
 
 - `API_ID`, `API_HASH`, `SESSION_STRING`: Telegram credentials.
 - `CMD_PREFIX`: command prefix, default `.`.
@@ -48,7 +48,7 @@ Never commit `.env`, session strings, or Telegram session files. A session strin
 - `AUTO_COPY_DEST_CHAT_ID`: destination chat ID for automatic copying.
 - `INSTAGRAM_COOKIES` or `INSTAGRAM_COOKIES_FILE`: optional authenticated Instagram photo access.
 
-## 🧹 Auto-delete behavior
+## Auto-delete behavior
 
 Temporary informational messages keep their configured deletion delays. The scheduler stores each Telegram chat ID, message ID and deadline in SQLite. On startup, it resumes pending deadlines. If a deadline passed while the bot was offline, it deletes the message after reconnecting. Temporary media outputs are not scheduled for deletion.
 
@@ -56,11 +56,11 @@ Telegram/network errors are retried with backoff. Messages Telegram reports as p
 
 For restart safety, the SQLite file must survive the type of restart your host performs. Set `MESSAGE_CLEANUP_DB` to a mounted persistent-volume path if your host uses ephemeral container storage.
 
-## 🎞 Compression profile
+## Compression profile
 
 Both `.cp` and `.sc` use H.265/libx265 at CRF 27 with the medium preset, yuv420p, AAC 48 kbps, and the source frame rate. If libx265 is unavailable, the bot falls back to H.264/libx264 at CRF 26. Scaling preserves aspect ratio, uses even dimensions, and does not upscale smaller sources. A larger re-encode is not uploaded.
 
-## ✂️ Video splitting
+## Video splitting
 
 Splitting uses FFmpeg stream copy. It does not re-encode or intentionally reduce quality. Clip boundaries follow keyframes and might differ slightly from requested timestamps.
 
@@ -70,4 +70,4 @@ See `ATTRIBUTION.md` for the upstream project and permission note.
 
 ---
 
-🥂 Happy New Year 2027. Keep building.
+◈ just.a.bot · Edition 2027
