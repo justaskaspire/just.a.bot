@@ -106,7 +106,7 @@ async def cmd_ffprobe(client, msg: Message):
 
     work = TEMP / f"ffprobe_{msg.id}"
     work.mkdir(parents=True, exist_ok=True)
-    status = await msg.edit("⏳ Downloading video temporarily for FFprobe…")
+    status = await msg.edit("◈ just.a.bot · Inspecting media…")
     try:
         filename = getattr(obj, "file_name", None) or f"video_{target.id}.mp4"
         suffix = Path(filename).suffix.lower()
@@ -175,7 +175,7 @@ async def cmd_ffprobe(client, msg: Message):
         result = await status.edit("\n".join(lines), parse_mode=ParseMode.HTML)
         schedule_message_delete(result)
     except Exception as exc:
-        result = await status.edit(f"❌ FFprobe inspection failed: {escape(str(exc)[:220])}", parse_mode=ParseMode.HTML)
+        result = await status.edit(f"✕ **Media inspection failed**\n {escape(str(exc)[:220])}", parse_mode=ParseMode.HTML)
         schedule_message_delete(result)
     finally:
         schedule_message_delete(status, delay=3 * 60 * 60)
