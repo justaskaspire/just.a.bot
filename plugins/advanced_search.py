@@ -136,7 +136,7 @@ async def cmd_search(client, msg: Message):
         await edit_and_schedule(msg, f"Page must be between 1 and {MAX_PAGE}.")
         return
 
-    await msg.edit("🔎 Searching all Telegram chats…")
+    await msg.edit("⌕ just.a.bot · Searching Telegram…")
     try:
         # Telegram performs the global search server-side. This is not a
         # loop over recent dialogs or a local message-history scan.
@@ -155,7 +155,7 @@ async def cmd_search(client, msg: Message):
 
         blocks = [_format_result(item, raw_query) for item in page_results]
         heading = (
-            f"<b>GLOBAL SEARCH</b> · {len(results)} fetched"
+            f"◈ <b>just.a.bot · SEARCH</b> · {len(results)} fetched"
             f" · page {page}\n"
             f"<code>{escape(raw_query)}</code>\n\n"
         )
@@ -173,10 +173,10 @@ async def cmd_search(client, msg: Message):
     except RPCError as exc:
         await edit_and_schedule(
             msg,
-            f"❌ Telegram search failed: {escape(str(exc)[:220])}"
+            f"✕ Telegram search failed: {escape(str(exc)[:220])}"
         )
     except Exception as exc:
         await edit_and_schedule(
             msg,
-            f"❌ Search failed ({type(exc).__name__}): {escape(str(exc)[:180])}"
+            f"✕ Search failed ({type(exc).__name__}): {escape(str(exc)[:180])}"
         )
