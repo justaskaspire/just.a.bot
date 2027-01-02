@@ -1,8 +1,8 @@
 """Download public YouTube, Instagram and TikTok media with yt-dlp.
 
 Usage:
-  .dl <url>          Download video (up to 720p)
-  .dl <url> audio    Extract MP3 audio
+  .sdl <url>          Download video (up to 720p)
+  .sdl <url> audio    Extract MP3 audio
   .dl <Instagram/TikTok URL> photo  Download photo posts
 
 Downloads are temporary, serialized, and size-limited for small hosting plans.
@@ -240,16 +240,16 @@ def _progress_text(state: dict, started: float, mode: str) -> str:
     )
 
 
-@app.on_message(filters.me & filters.command("dl", prefixes=P))
+@app.on_message(filters.me & filters.command("sdl", prefixes=P))
 @jobs_job("Social download")
 async def cmd_social_download(client, msg: Message):
     args = (msg.text or "").split()
     if len(args) < 2:
         await msg.edit(
             f"◈ **just.a.bot · SOCIAL DOWNLOADS**\n\n"
-            f"Usage: `{P}dl <url>` — video; Instagram /p/ auto-detects photos\n"
-            f"`{P}dl <url> audio` — MP3 audio\n"
-            f"`{P}dl <Instagram/TikTok url> photo` — photo(s)\n\n"
+            f"Usage: `{P}sdl <url>` — video; Instagram /p/ auto-detects photos\n"
+            f"`{P}sdl <url> audio` — MP3 audio\n"
+            f"`{P}sdl <Instagram/TikTok url> photo` — photo(s)\n\n"
             "Supported: YouTube, Instagram and TikTok."
         )
         return
@@ -271,7 +271,7 @@ async def cmd_social_download(client, msg: Message):
     if auto_instagram_post:
         mode = "photo"
     if mode not in ("video", "audio", "photo"):
-        await msg.edit(f"Usage: `{P}dl <url> [audio|photo]`")
+        await msg.edit(f"Usage: `{P}sdl <url> [audio|photo]`")
         return
     if mode == "video" and "/photo/" in urlparse(url).path.lower():
         mode = "photo"
