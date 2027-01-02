@@ -17,7 +17,11 @@ _cleanup_task = None
 _ready = False
 
 def _save_index():
-    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        DOWNLOAD_DIR.chmod(0o700)
+    except OSError:
+        pass
     temp = INDEX_PATH.with_suffix(".tmp")
     temp.write_text(json.dumps(_tokens), encoding="utf-8")
     temp.replace(INDEX_PATH)
@@ -28,7 +32,11 @@ def _save_index():
 
 def _load_index():
     global _tokens
-    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        DOWNLOAD_DIR.chmod(0o700)
+    except OSError:
+        pass
     try:
         data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -46,9 +54,16 @@ def _load_index():
     _save_index()
 
 def register_download(path, filename, mime="application/octet-stream", ttl=DEFAULT_TTL):
-    file_path = Path(path).resolve()
-    if file_path.parent != DOWNLOAD_DIR or not file_path.is_file() or file_path.is_symlink():
+    original_path = Path(path)
+    if original_path.is_symlink():
+        raise ValueError("Symbolic-link downloads are not accepted.")
+    file_path = original_path.resolve()
+    if file_path.parent != DOWNLOAD_DIR or not file_path.is_file():
         raise ValueError("Download file is outside the managed download directory.")
+    try:
+        file_path.chmod(0o600)
+    except OSError:
+        pass
     token = secrets.token_urlsafe(32)
     _tokens[token] = {"path": str(file_path), "name": str(filename), "mime": str(mime), "expires": time.time() + int(ttl)}
     _save_index()
@@ -79,11 +94,12 @@ async def _download(request):
         raise web.HTTPNotFound(text="This download link is invalid or expired.")
     encoded = quote(item["name"], safe="")
     headers = {
+        "Content-Type": item["mime"] or "application/octet-stream",
         "Content-Disposition": "attachment; filename=download; filename*=UTF-8''" + encoded,
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
     }
-    return web.FileResponse(path, headers=headers, content_type=item["mime"] or "application/octet-stream")
+    return web.FileResponse(path, headers=headers)
 
 async def _cleanup_loop():
     while True:
