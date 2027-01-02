@@ -35,7 +35,7 @@ for media processing and Telegram.
 ━━━━━━━━━━━━━━━━━━
 
 <b>01 / DOWNLOADS</b>
-<code>{p}dl</code>  Create a Telegram media download link
+<code>{p}dl</code>  Telegram media link or social URL
 <code>{p}sdl</code>  YouTube, Instagram and TikTok
 <code>{p}get</code>  Download Telegram media
 <code>{p}batch</code>  Download message ranges
