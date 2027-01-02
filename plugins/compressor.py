@@ -488,10 +488,10 @@ async def cmd_compress(client, msg: Message):
             last_item = start + len(chunk)
             await safe_edit(
                 report,
-                f"📤 **Uploading batch videos**\\n\\n"
-                f"Group: {group_index}/{upload_groups}\\n"
-                f"Videos: {first_item}-{last_item}/{len(batch_results)}\\n"
-                f"Delivered: {delivered}/{len(batch_results)}\\n"
+                f"📤 **Uploading batch videos**\n\n"
+                f"Group: {group_index}/{upload_groups}\n"
+                f"Videos: {first_item}-{last_item}/{len(batch_results)}\n"
+                f"Delivered: {delivered}/{len(batch_results)}\n"
                 f"Upload failures: {upload_failed}"
             )
             try:
@@ -529,18 +529,18 @@ async def cmd_compress(client, msg: Message):
                 upload_errors.append(f"Group {group_index}: {type(exc).__name__}: {str(exc)[:180]}")
                 await safe_edit(
                     report,
-                    f"⚠️ **Batch upload issue**\\n\\n"
-                    f"Group: {group_index}/{upload_groups}\\n"
-                    f"Videos: {first_item}-{last_item}/{len(batch_results)}\\n"
-                    f"Error: {type(exc).__name__}: {str(exc)[:250]}\\n"
+                    f"⚠️ **Batch upload issue**\n\n"
+                    f"Group: {group_index}/{upload_groups}\n"
+                    f"Videos: {first_item}-{last_item}/{len(batch_results)}\n"
+                    f"Error: {type(exc).__name__}: {str(exc)[:250]}\n"
                     f"Continuing with the next group..."
                 )
             else:
                 await safe_edit(
                     report,
-                    f"📤 **Batch upload progress**\\n\\n"
-                    f"Groups sent: {group_index}/{upload_groups}\\n"
-                    f"Delivered: {delivered}/{len(batch_results)}\\n"
+                    f"📤 **Batch upload progress**\n\n"
+                    f"Groups sent: {group_index}/{upload_groups}\n"
+                    f"Delivered: {delivered}/{len(batch_results)}\n"
                     f"Upload failures: {upload_failed}"
                 )
 
