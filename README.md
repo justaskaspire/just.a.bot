@@ -54,7 +54,7 @@ Never commit `.env`, session strings, or Telegram session files. A session strin
 
 ## Telegram HTTPS downloads
 
-Reply to a Telegram message containing a file or supported media and send `.dl`. The bot downloads it to InstaBox and returns a token-protected HTTPS link. Links expire after 24 hours, and expired files are removed by the cleanup worker. The public port does not expose directory listings. Keep InstaBox port 3000 published and set `DL_PUBLIC_BASE_URL` if its public URL changes.
+Reply to a Telegram message containing a file or supported media and send `.dl` to create a token-protected HTTPS link. Use `.dl <URL>` for YouTube, Instagram or TikTok, with optional `audio` or `photo` mode. The social-only alias is `.sdl`. Telegram files are downloaded to InstaBox. Links expire after 24 hours, and expired files are removed by the cleanup worker. The public port does not expose directory listings. Keep InstaBox port 3000 published and set `DL_PUBLIC_BASE_URL` if its public URL changes.
 
 Use `.sdl <url>` for YouTube, Instagram and TikTok downloads.
 
