@@ -63,6 +63,22 @@ async def _delete_history(client, chat_id, limit=0):
         errors += len(batch) or 1
     return deleted, errors
 
+async def _delete_recent(client, chat_id, count, command_id):
+    message_ids = []
+    try:
+        async for item in client.get_chat_history(chat_id):
+            if item.id == command_id:
+                continue
+            message_ids.append(item.id)
+            if len(message_ids) >= count:
+                break
+    except Exception:
+        _LOG.exception("Could not collect recent messages in chat %s", chat_id)
+        return 0, len(message_ids) or 1
+
+    deleted, errors = await _delete_ids(client, chat_id, message_ids)
+    return deleted, errors
+
 
 async def _expire_prompt(client, chat_id, command_id, prompt_id):
     try:
@@ -176,7 +192,10 @@ async def cmd_delete_messages(client, msg: Message):
         schedule_message_delete(result, delay=10)
         return
 
-    deleted, errors = await _delete_history(client, msg.chat.id, limit=count)
+    deleted, errors = await _delete_recent(
+        client, msg.chat.id, count, msg.id
+    )
+    await _remove_command(client, msg)
     result = await client.send_message(
         msg.chat.id,
         f"🗑 Deleted: {deleted} messages" + (f"\n⚠️ Failed: {errors}" if errors else ""),
