@@ -22,9 +22,18 @@ MIN_FREE_BYTES = 150 * 1024 * 1024
 @app.on_message(filters.me & filters.command("dl", prefixes=P))
 @jobs_job("Telegram download link")
 async def cmd_telegram_download(client, msg: Message):
+    args = (msg.text or "").split(maxsplit=2)
+    if len(args) > 1:
+        from plugins.social_downloader import cmd_social_download
+        await cmd_social_download.__wrapped__(client, msg)
+        return
+
     source = msg.reply_to_message
     if source is None:
-        await msg.edit(f"Reply to a Telegram media message with {P}dl.")
+        await msg.edit(
+            f"Reply to Telegram media with {P}dl, or use {P}dl <URL> "
+            "for YouTube, Instagram or TikTok."
+        )
         return
     if not server_ready():
         await msg.edit("❌ Download server is offline. Check InstaBox port 3000 and restart the bot.")
