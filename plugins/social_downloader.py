@@ -3,7 +3,7 @@
 Usage:
   .sdl <url>          Download video (up to 720p)
   .sdl <url> audio    Extract MP3 audio
-  .dl <Instagram/TikTok URL> photo  Download photo posts
+  .sdl <Instagram/TikTok URL> photo  Download photo posts
 
 Downloads are temporary, serialized, and size-limited for small hosting plans.
 """
