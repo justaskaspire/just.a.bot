@@ -332,7 +332,14 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
                             f"Compressed: {_media_line(output_info)} · Audio: {output_info.get('audio_codec', 'unknown')} {_rate_text(output_info.get('audio_bitrate', 0))}\n"
                             f"Duration: {_format_duration(duration)} · Processing: {_format_duration(processing_time)} · CRF {crf}"),
             })
-            await safe_edit(status, "✅ Added to the batch. Preparing the next video...")
+            await update_batch_stage("Batch result saved")
+            try:
+                await asyncio.wait_for(
+                    safe_edit(status, "✅ Added to the batch. Preparing the next video..."),
+                    timeout=10,
+                )
+            except asyncio.TimeoutError:
+                pass
             sent = True
         else:
             sent = await client.send_video(
