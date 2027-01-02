@@ -57,7 +57,11 @@ async def cmd_dltest(client, msg: Message):
     status = await msg.edit(
         "🚀 <b>InstaBox Speed Test</b>\n\n📡 Measuring latency…"
     )
-    headers = {\n        "User-Agent": "just.a.bot-speedtest/1.0",\n        "Referer": "https://speed.cloudflare.com/",\n        "Origin": "https://speed.cloudflare.com",\n    }
+    headers = {
+        "User-Agent": "just.a.bot-speedtest/1.0",
+        "Referer": "https://speed.cloudflare.com/",
+        "Origin": "https://speed.cloudflare.com",
+    }
     connector = aiohttp.TCPConnector(limit=2, ttl_dns_cache=300)
 
     try:
