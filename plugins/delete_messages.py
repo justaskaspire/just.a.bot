@@ -3,6 +3,7 @@ import asyncio
 import logging
 
 from pyrogram import filters
+from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
 from bot import app
@@ -123,7 +124,7 @@ async def cmd_delete_messages(client, msg: Message):
             f"To proceed, send <code>{P}del confirm</code>.\n"
             f"To stop, send <code>{P}del cancel</code>.\n\n"
             "You have 60 seconds to confirm.",
-            parse_mode="html",
+            parse_mode=ParseMode.HTML,
         )
         task = asyncio.create_task(
             _expire_prompt(client, msg.chat.id, msg.id, prompt.id)
@@ -138,7 +139,7 @@ async def cmd_delete_messages(client, msg: Message):
     if value in {"confirm", "cancel"}:
         pending = _PENDING.get(msg.chat.id)
         if not pending:
-            result = await msg.edit_text("No pending deletion. Send <code>.del all</code> first.", parse_mode="html")
+            result = await msg.edit_text("No pending deletion. Send <code>.del all</code> first.", parse_mode=ParseMode.HTML)
             schedule_message_delete(result, delay=10)
             return
 
@@ -178,7 +179,7 @@ async def cmd_delete_messages(client, msg: Message):
         result = await msg.edit_text(
             f"Usage: <code>{P}del N</code>, <code>{P}del all</code>, "
             f"<code>{P}del confirm</code> or <code>{P}del cancel</code>",
-            parse_mode="html",
+            parse_mode=ParseMode.HTML,
         )
         schedule_message_delete(result, delay=10)
         return
@@ -188,7 +189,7 @@ async def cmd_delete_messages(client, msg: Message):
         if count <= 0:
             raise ValueError
     except ValueError:
-        result = await msg.edit_text("Enter a positive number or use <code>all</code>.", parse_mode="html")
+        result = await msg.edit_text("Enter a positive number or use <code>all</code>.", parse_mode=ParseMode.HTML)
         schedule_message_delete(result, delay=10)
         return
 
