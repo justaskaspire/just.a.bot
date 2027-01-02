@@ -61,7 +61,7 @@ for media processing and Telegram.
 
 <b>04 / CHAT CLEANUP</b>
 <code>{p}del N</code>  Delete last N messages
-<code>{p}del all</code>  Delete all messages with confirmation
+<code>{p}del all</code>  Start delete-all confirmation\n<code>{p}del confirm</code>  Confirm deletion\n<code>{p}del cancel</code>  Cancel deletion
 
 <b>05 / JOB CONTROL</b>
 <code>{p}jobs</code>  Running and waiting jobs
