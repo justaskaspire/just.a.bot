@@ -15,6 +15,7 @@ from plugins.screenshot import *
 from plugins.cut import *
 from plugins.message_info import *
 from plugins.ffprobe import *
+from plugins.speed_test import *
 from plugins.social_downloader import *
 from plugins.telegram_link_download import *
 from plugins.advanced_search import *
@@ -68,6 +69,7 @@ for media processing and Telegram.
 
 <b>05 / SYSTEM</b>
 <code>{p}ping</code>  Telegram latency
+<code>{p}dltest</code>  InstaBox internet speed test
 <code>{p}status</code>  System status
 <code>{p}storage</code>  Storage dashboard
 <code>{p}clear_storage</code>  Clear temporary files
