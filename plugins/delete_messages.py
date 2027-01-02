@@ -13,7 +13,6 @@ P = Config.CMD_PREFIX
 _LOG = logging.getLogger(__name__)
 _CONFIRM_TIMEOUT = 60
 _BATCH_SIZE = 100
-_MAX_DELETE_COUNT = 1000
 _PENDING = {}
 
 
@@ -25,6 +24,20 @@ async def _delete_ids(client, chat_id, message_ids):
             result = await client.delete_messages(chat_id, batch)
             deleted += result if isinstance(result, int) else (len(batch) if result else 0)
         except Exception as exc:
+            if type(exc).__name__ == "FloodWait":
+                wait_seconds = max(1, int(getattr(exc, "value", 1)))
+                _LOG.warning(
+                    "Telegram rate limit in chat %s. Retrying after %s seconds.",
+                    chat_id,
+                    wait_seconds,
+                )
+                await asyncio.sleep(wait_seconds)
+                try:
+                    result = await client.delete_messages(chat_id, batch)
+                    deleted += result if isinstance(result, int) else (len(batch) if result else 0)
+                    continue
+                except Exception as retry_exc:
+                    exc = retry_exc
             errors += len(batch)
             _LOG.warning("Message deletion failed in chat %s: %s", chat_id, exc)
     return deleted, errors
@@ -106,12 +119,6 @@ async def cmd_delete_messages(client, msg: Message):
         count = int(value)
         if count <= 0:
             raise ValueError
-        if count > _MAX_DELETE_COUNT:
-            result = await msg.edit_text(
-                f"Maximum per command: {_MAX_DELETE_COUNT} messages."
-            )
-            schedule_message_delete(result, delay=10)
-            return
     except ValueError:
         result = await msg.edit_text("Enter a positive number or use <code>all</code>.", parse_mode="html")
         schedule_message_delete(result, delay=10)
