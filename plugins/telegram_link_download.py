@@ -20,7 +20,7 @@ MIN_FREE_BYTES = 150 * 1024 * 1024
 
 
 @app.on_message(filters.me & filters.command("dl", prefixes=P))
-@jobs_job("Telegram download link")
+@jobs_job("Download")
 async def cmd_telegram_download(client, msg: Message):
     args = (msg.text or "").split(maxsplit=2)
     if len(args) > 1:
