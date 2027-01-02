@@ -296,19 +296,24 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
             "⬆️ Uploading compressed video...\n"
             f"Original: {fmt_bytes(actual_size)}\nCompressed: {fmt_bytes(compressed_size)}"
         )
-        await update_batch_stage("Creating thumbnail and preparing file")
+        if batch_results is not None:
+            await update_batch_stage("Reading compressed video details")
         output_info = await _probe_media(ffprobe, output_path)
         processing_time = time.monotonic() - job_started
         thumb_path = work_dir / "thumbnail.jpg"
+        if batch_results is not None:
+            await update_batch_stage("Creating thumbnail")
         has_thumb = await _make_thumbnail(ffmpeg, output_path, thumb_path, duration)
         if batch_results is not None:
+            await update_batch_stage("Copying compressed file into batch")
             item_dir = Path(batch_dir) / f"{len(batch_results) + 1:03d}"
             item_dir.mkdir(parents=True, exist_ok=True)
             batch_output = item_dir / output_file_name
-            shutil.copy2(output_path, batch_output)
+            await asyncio.wait_for(asyncio.to_thread(shutil.copy2, output_path, batch_output), timeout=120)
             batch_thumb = item_dir / "thumbnail.jpg"
             if has_thumb:
-                shutil.copy2(thumb_path, batch_thumb)
+                await asyncio.wait_for(asyncio.to_thread(shutil.copy2, thumb_path, batch_thumb), timeout=30)
+            await update_batch_stage("Saving batch result")
             batch_results.append({
                 "path": batch_output,
                 "thumb": batch_thumb if has_thumb else None,
