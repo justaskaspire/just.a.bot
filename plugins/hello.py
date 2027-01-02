@@ -18,6 +18,7 @@ from plugins.ffprobe import *
 from plugins.social_downloader import *
 from plugins.telegram_link_download import *
 from plugins.advanced_search import *
+from plugins.delete_messages import *
 from utils.jobs import *
 from storage_manager import *
 from utils.message_cleanup import schedule_message_delete
@@ -58,7 +59,11 @@ for media processing and Telegram.
 <code>{p}size</code>  File size
 <code>{p}ffprobe</code>  Media details
 
-<b>04 / JOB CONTROL</b>
+<b>04 / CHAT CLEANUP</b>
+<code>{p}del N</code>  Delete last N messages
+<code>{p}del all</code>  Delete all messages with confirmation
+
+<b>05 / JOB CONTROL</b>
 <code>{p}jobs</code>  Running and waiting jobs
 <code>{p}pausejobs</code>  Pause the queue
 <code>{p}startjobs</code>  Resume the queue
@@ -66,7 +71,7 @@ for media processing and Telegram.
 <code>{p}canceljob</code>  Cancel a waiting job
 <code>{p}cancel</code>  Stop the active job
 
-<b>05 / SYSTEM</b>
+<b>06 / SYSTEM</b>
 <code>{p}ping</code>  Telegram latency
 <code>{p}status</code>  System status
 <code>{p}storage</code>  Storage dashboard
@@ -82,4 +87,4 @@ Edition: <b>2027</b>
 @app.on_message(filters.me & filters.command("help", prefixes=P))
 async def cmd_help(_, msg: Message):
     result = await msg.edit(HELP_TEXT.format(p=P, version=VERSION))
-    schedule_message_delete(result, delay=60)
+    schedule_message_delete(result, delay=10)
