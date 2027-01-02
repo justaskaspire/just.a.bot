@@ -501,14 +501,10 @@ async def cmd_compress(client, msg: Message):
                     media_group = []
                     for item in chunk:
                         video_file = stack.enter_context(Path(item["path"]).open("rb"))
-                        thumb_file = (
-                            stack.enter_context(Path(item["thumb"]).open("rb"))
-                            if item["thumb"] else None
-                        )
                         media_group.append(
                             InputMediaVideo(
                                 media=video_file,
-                                thumb=thumb_file,
+                                thumb=str(item["thumb"]) if item["thumb"] else None,
                                 caption=item["caption"],
                                 duration=int(round(item.get("output_info", {}).get("duration") or item["duration"])),
                                 width=int(item.get("output_info", {}).get("width") or 0) or None,
