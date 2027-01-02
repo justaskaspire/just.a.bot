@@ -16,6 +16,7 @@ from plugins.cut import *
 from plugins.message_info import *
 from plugins.ffprobe import *
 from plugins.social_downloader import *
+from plugins.telegram_link_download import *
 from plugins.advanced_search import *
 from utils.jobs import *
 from storage_manager import *
@@ -34,7 +35,8 @@ for media processing and Telegram.
 ━━━━━━━━━━━━━━━━━━
 
 <b>01 / DOWNLOADS</b>
-<code>{p}dl</code>  YouTube, Instagram and TikTok
+<code>{p}dl</code>  Create a Telegram media download link
+<code>{p}sdl</code>  YouTube, Instagram and TikTok
 <code>{p}get</code>  Download Telegram media
 <code>{p}batch</code>  Download message ranges
 <code>{p}ren</code>  Forward messages
