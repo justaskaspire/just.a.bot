@@ -1,9 +1,9 @@
-"""Delete recent messages or the full chat history with confirmation."""
+"""Delete recent messages or the full chat history with text confirmation."""
 import asyncio
 import logging
 
 from pyrogram import filters
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import Message
 
 from bot import app
 from config import Config
@@ -58,15 +58,19 @@ async def _delete_history(client, chat_id, limit=0):
             done, failed = await _delete_ids(client, chat_id, batch)
             deleted += done
             errors += failed
-    except Exception as exc:
+    except Exception:
         _LOG.exception("Could not finish deleting chat history %s", chat_id)
         errors += len(batch) or 1
     return deleted, errors
 
 
-async def _expire_prompt(client, chat_id, prompt_id, command_id):
+async def _expire_prompt(client, chat_id, command_id, prompt_id):
     try:
         await asyncio.sleep(_CONFIRM_TIMEOUT)
+        pending = _PENDING.get(chat_id)
+        if not pending or pending["prompt_id"] != prompt_id:
+            return
+        _PENDING.pop(chat_id, None)
         try:
             await client.delete_messages(chat_id, [command_id])
         except Exception:
@@ -79,40 +83,88 @@ async def _expire_prompt(client, chat_id, prompt_id, command_id):
             pass
     except asyncio.CancelledError:
         raise
-    finally:
-        _PENDING.pop((chat_id, prompt_id), None)
+
+
+async def _remove_command(client, message):
+    try:
+        await client.delete_messages(message.chat.id, [message.id])
+    except Exception:
+        pass
 
 
 @app.on_message(filters.me & filters.command("del", prefixes=P))
 async def cmd_delete_messages(client, msg: Message):
     args = msg.text.split(maxsplit=1)
-    if len(args) != 2 or not args[1].strip():
-        result = await msg.edit_text(
-            f"Usage: <code>{P}del N</code> or <code>{P}del all</code>",
+    value = args[1].strip().lower() if len(args) == 2 else ""
+
+    if value == "all":
+        old = _PENDING.pop(msg.chat.id, None)
+        if old:
+            old["task"].cancel()
+        prompt = await msg.reply_text(
+            "⚠️ DELETE ALL MESSAGES\n\n"
+            "This will delete the entire message history in this chat.\n\n"
+            f"To proceed, send <code>{P}del confirm</code>.\n"
+            f"To stop, send <code>{P}del cancel</code>.\n\n"
+            "You have 60 seconds to confirm.",
             parse_mode="html",
+        )
+        task = asyncio.create_task(
+            _expire_prompt(client, msg.chat.id, msg.id, prompt.id)
+        )
+        _PENDING[msg.chat.id] = {
+            "command_id": msg.id,
+            "prompt_id": prompt.id,
+            "task": task,
+        }
+        return
+
+    if value in {"confirm", "cancel"}:
+        pending = _PENDING.get(msg.chat.id)
+        if not pending:
+            result = await msg.edit_text("No pending deletion. Send <code>.del all</code> first.", parse_mode="html")
+            schedule_message_delete(result, delay=10)
+            return
+
+        _PENDING.pop(msg.chat.id, None)
+        pending["task"].cancel()
+        await _remove_command(client, msg)
+
+        if value == "cancel":
+            try:
+                await client.delete_messages(msg.chat.id, [pending["command_id"]])
+            except Exception:
+                pass
+            try:
+                prompt = await client.get_messages(msg.chat.id, pending["prompt_id"])
+                await prompt.edit_text("❌ Deletion cancelled.")
+                schedule_message_delete(prompt, delay=10)
+            except Exception:
+                pass
+            return
+
+        try:
+            prompt = await client.get_messages(msg.chat.id, pending["prompt_id"])
+            await prompt.edit_text("🗑 Deleting chat history…")
+        except Exception:
+            prompt = None
+
+        deleted, errors = await _delete_history(client, msg.chat.id)
+        result = await client.send_message(
+            msg.chat.id,
+            f"🗑 Finished. Deleted: {deleted} messages"
+            + (f"\n⚠️ Failed: {errors}" if errors else ""),
         )
         schedule_message_delete(result, delay=10)
         return
 
-    value = args[1].strip().lower()
-    if value == "all":
-        keyboard = InlineKeyboardMarkup([
-            [
-                InlineKeyboardButton("✅ Confirm", callback_data=f"da:c:{msg.id}"),
-                InlineKeyboardButton("❌ Cancel", callback_data=f"da:x:{msg.id}"),
-            ]
-        ])
-        prompt = await msg.reply_text(
-            "⚠️ DELETE ALL MESSAGES\n\n"
-            "Are you sure you want to delete ALL messages in this chat?\n\n"
-            "This action cannot be undone.\n"
-            "Confirmation expires in 60 seconds.",
-            reply_markup=keyboard,
+    if not value:
+        result = await msg.edit_text(
+            f"Usage: <code>{P}del N</code>, <code>{P}del all</code>, "
+            f"<code>{P}del confirm</code> or <code>{P}del cancel</code>",
+            parse_mode="html",
         )
-        task = asyncio.create_task(
-            _expire_prompt(client, msg.chat.id, prompt.id, msg.id)
-        )
-        _PENDING[(msg.chat.id, prompt.id)] = task
+        schedule_message_delete(result, delay=10)
         return
 
     try:
@@ -128,38 +180,5 @@ async def cmd_delete_messages(client, msg: Message):
     result = await client.send_message(
         msg.chat.id,
         f"🗑 Deleted: {deleted} messages" + (f"\n⚠️ Failed: {errors}" if errors else ""),
-    )
-    schedule_message_delete(result, delay=10)
-
-
-@app.on_callback_query(filters.regex(r"^da:[cx]:\d+$"))
-async def delete_all_callback(client, query):
-    if query.from_user.id != (await client.get_me()).id:
-        await query.answer("Only the account owner can confirm this action.", show_alert=True)
-        return
-
-    action, command_id = query.data.split(":")[1:]
-    prompt = query.message
-    key = (prompt.chat.id, prompt.id)
-    task = _PENDING.pop(key, None)
-    if task:
-        task.cancel()
-
-    await query.answer()
-    if action == "x":
-        try:
-            await client.delete_messages(prompt.chat.id, [int(command_id)])
-        except Exception:
-            pass
-        await prompt.edit_text("❌ Deletion cancelled.")
-        schedule_message_delete(prompt, delay=10)
-        return
-
-    await prompt.edit_text("🗑 Deleting chat history…")
-    deleted, errors = await _delete_history(client, prompt.chat.id)
-    result = await client.send_message(
-        prompt.chat.id,
-        f"🗑 Finished. Deleted: {deleted} messages"
-        + (f"\n⚠️ Failed: {errors}" if errors else ""),
     )
     schedule_message_delete(result, delay=10)
