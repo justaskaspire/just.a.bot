@@ -125,7 +125,7 @@ def _compression_status(progress, elapsed, output_size, encoder="libx265", crf=2
     )
 
 
-async def _compress_single(client, msg: Message, batch_results=None, batch_dir=None):
+async def _compress_single(client, msg: Message, batch_results=None, batch_dir=None, batch_report=None, batch_index=0, batch_total=0):
     source = msg.reply_to_message
     dest = msg.chat.id
 
@@ -184,11 +184,19 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
     start_phase(user_id, "downloading")
     process = None
 
+    async def update_batch_stage(stage):
+        if batch_report is not None:
+            await safe_edit(
+                batch_report,
+                f"📦 **Batch compression**\\n\\nProcessing: {batch_index}/{batch_total}\\nStage: {stage}\\nCompressed: {len(batch_results)}\\nUnchanged/Failed: tracked after this video"
+            )
+
     try:
-        downloaded = await client.download_media(
+        await update_batch_stage("Downloading")
+        downloaded = await asyncio.wait_for(client.download_media(
             source, file_name=str(input_path), progress=progress_cb,
             progress_args=(status, time.time(), [0.0], "Download", "Original video", user_id, client),
-        )
+        ), timeout=20 * 60)
         if not downloaded:
             raise RuntimeError("Telegram did not return a downloaded file.")
         if is_cancelled(user_id):
@@ -196,12 +204,14 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
 
         actual_input = Path(downloaded)
         actual_size = actual_input.stat().st_size
+        await update_batch_stage("Probing video")
         if actual_size == 0:
             raise RuntimeError("Downloaded video is empty.")
         original_info = await _probe_media(ffprobe, actual_input)
         duration = await _probe_duration(ffprobe, actual_input)
         original_info["duration"] = duration
 
+        await update_batch_stage("Compressing")
         set_phase(user_id, "compressing")
         encode_started = time.monotonic()
         crf = 27 if encoder == "libx265" else 26
@@ -216,42 +226,51 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
             "-progress", "pipe:1", "-nostats", str(output_path),
         ]
 
-        process = await asyncio.create_subprocess_exec(
-            *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-        )
-        last_edit = 0.0
-        while True:
-            try:
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
-            except asyncio.TimeoutError:
-                if is_cancelled(user_id):
-                    process.terminate()
-                    await process.wait()
-                    raise OperationCancelled()
-                continue
+        stderr_path = work_dir / "ffmpeg-error.log"
+        with stderr_path.open("wb") as stderr_file:
+            process = await asyncio.create_subprocess_exec(
+                *args, stdout=asyncio.subprocess.PIPE, stderr=stderr_file,
+            )
+            last_edit = 0.0
+            last_activity = time.monotonic()
+            while True:
+                try:
+                    line = await asyncio.wait_for(process.stdout.readline(), timeout=0.5)
+                except asyncio.TimeoutError:
+                    if is_cancelled(user_id):
+                        process.terminate()
+                        await process.wait()
+                        raise OperationCancelled()
+                    if time.monotonic() - last_activity >= 180:
+                        process.kill()
+                        await process.wait()
+                        detail = stderr_path.read_text(errors="replace")[-500:].strip()
+                        raise RuntimeError("FFmpeg made no progress for 180 seconds." + (f" FFmpeg: {detail}" if detail else ""))
+                    continue
             if not line:
                 break
             if is_cancelled(user_id):
                 process.terminate()
                 await process.wait()
                 raise OperationCancelled()
-            if line.startswith(b"out_time_ms="):
-                now = time.monotonic()
-                if now - last_edit >= 3:
-                    last_edit = now
-                    try:
-                        elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
-                    except (ValueError, IndexError):
-                        elapsed_us = 0
-                    progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
-                    output_size = output_path.stat().st_size if output_path.exists() else 0
-                    elapsed = time.monotonic() - encode_started
-                    await safe_edit(status, _compression_status(progress, elapsed, output_size, encoder, crf, original_info))
+                if line.startswith(b"out_time_ms="):
+                    now = time.monotonic()
+                    if now - last_edit >= 3:
+                        last_edit = now
+                        try:
+                            elapsed_us = int(line.decode(errors="ignore").strip().split("=", 1)[1] or 0)
+                        except (ValueError, IndexError):
+                            elapsed_us = 0
+                        progress = min(99.9, max(0.0, elapsed_us / max(duration * 1_000_000, 1) * 100))
+                        output_size = output_path.stat().st_size if output_path.exists() else 0
+                        elapsed = time.monotonic() - encode_started
+                        await safe_edit(status, _compression_status(progress, elapsed, output_size, encoder, crf, original_info))
 
         return_code = await process.wait()
         if return_code != 0:
             raise RuntimeError("FFmpeg single-pass encoding failed.")
 
+        await update_batch_stage("Checking compressed video")
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError("FFmpeg did not create a valid compressed video.")
 
@@ -273,6 +292,7 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
             "⬆️ Uploading compressed video...\n"
             f"Original: {fmt_bytes(actual_size)}\nCompressed: {fmt_bytes(compressed_size)}"
         )
+        await update_batch_stage("Creating thumbnail and preparing file")
         output_info = await _probe_media(ffprobe, output_path)
         processing_time = time.monotonic() - job_started
         thumb_path = work_dir / "thumbnail.jpg"
@@ -429,7 +449,8 @@ async def cmd_compress(client, msg: Message):
                 f"📦 **Batch compression**\n\nProcessing: {index}/{len(videos)}\nCompressed: {succeeded}\nUnchanged: {unchanged}\nFailed: {failed}"
             )
             result = await _compress_single(
-                client, _BatchMessage(msg, source), batch_results, batch_dir
+                client, _BatchMessage(msg, source), batch_results, batch_dir,
+                batch_report=report, batch_index=index, batch_total=len(videos),
             )
             if result == "cancelled":
                 stopped = True
