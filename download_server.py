@@ -41,16 +41,47 @@ def _load_index():
         data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
+
+    now = time.time()
     valid, root = {}, DOWNLOAD_DIR.resolve()
     for token, item in data.items() if isinstance(data, dict) else []:
         try:
-            path = Path(item["path"]).resolve()
+            original_path = Path(item["path"])
+            if original_path.is_symlink():
+                continue
+            path = original_path.resolve()
             expires = float(item["expires"])
-            if len(token) >= 32 and path.parent == root and path.is_file() and not path.is_symlink() and expires > time.time():
-                valid[token] = {"path": str(path), "name": str(item["name"]), "mime": str(item.get("mime") or "application/octet-stream"), "expires": expires}
+            if path.parent != root or not path.is_file():
+                continue
+            if expires <= now:
+                path.unlink(missing_ok=True)
+                continue
+            if len(token) >= 32:
+                valid[token] = {
+                    "path": str(path),
+                    "name": str(item["name"]),
+                    "mime": str(item.get("mime") or "application/octet-stream"),
+                    "expires": expires,
+                }
         except (KeyError, TypeError, ValueError, OSError):
             continue
+
     _tokens = valid
+    valid_paths = {Path(item["path"]) for item in valid.values()}
+    stale_before = now - DEFAULT_TTL
+    for candidate in DOWNLOAD_DIR.iterdir():
+        if candidate.name in {INDEX_PATH.name, INDEX_PATH.with_suffix(".tmp").name}:
+            continue
+        try:
+            if (
+                candidate.is_file()
+                and not candidate.is_symlink()
+                and candidate.resolve() not in valid_paths
+                and candidate.stat().st_mtime < stale_before
+            ):
+                candidate.unlink()
+        except OSError:
+            continue
     _save_index()
 
 def register_download(path, filename, mime="application/octet-stream", ttl=DEFAULT_TTL):
