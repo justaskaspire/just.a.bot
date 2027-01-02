@@ -1,5 +1,6 @@
 """Single-pass CRF video compression with live progress estimates."""
 import asyncio
+import logging
 import os
 import shutil
 import time
@@ -21,6 +22,7 @@ from utils.message_cleanup import edit_and_schedule, schedule_message_delete
 from compression_profile import get_video_encoder_settings, build_video_filter
 
 P = Config.CMD_PREFIX
+log = logging.getLogger(__name__)
 
 
 async def _make_thumbnail(ffmpeg: str, video_path: Path, thumb_path: Path, duration: float = 0) -> bool:
@@ -424,6 +426,34 @@ async def _find_recent_videos(client, chat_id, before_message_id, count):
     return selected
 
 
+async def _send_batch_group(client, chat_id, chunk):
+    """Send one batch chunk: an album for 2-10 videos, send_video() for one.
+
+    Paths are passed as strings, so Kurigram opens and closes the files itself.
+    """
+    options = [
+        {
+            "thumb": str(item["thumb"]) if item["thumb"] else None,
+            "caption": item["caption"],
+            "duration": int(round(item.get("output_info", {}).get("duration") or item["duration"])),
+            "width": int(item.get("output_info", {}).get("width") or 0),
+            "height": int(item.get("output_info", {}).get("height") or 0),
+            "supports_streaming": True,
+        }
+        for item in chunk
+    ]
+    if len(chunk) == 1:
+        sent = await client.send_video(
+            chat_id, str(chunk[0]["path"]), file_name=chunk[0]["name"], **options[0]
+        )
+        return [sent] if sent else []
+    return await client.send_media_group(chat_id, [
+        # no_sound matches the send_video() default, so silent videos stay videos.
+        InputMediaVideo(media=str(item["path"]), no_sound=True, **extra)
+        for item, extra in zip(chunk, options)
+    ])
+
+
 @app.on_message(filters.me & filters.command("cp", prefixes=P))
 @jobs_job("Compress")
 async def cmd_compress(client, msg: Message):
@@ -453,6 +483,7 @@ async def cmd_compress(client, msg: Message):
     batch_dir.mkdir(parents=True, exist_ok=True)
     batch_results = []
     succeeded = unchanged = failed = 0
+    delivered = 0
     stopped = False
     report = await client.send_message(
         msg.chat.id,
@@ -478,7 +509,6 @@ async def cmd_compress(client, msg: Message):
             else:
                 failed += 1
 
-        delivered = 0
         upload_failed = 0
         upload_errors = []
         upload_groups = (len(batch_results) + 9) // 10
@@ -495,33 +525,19 @@ async def cmd_compress(client, msg: Message):
                 f"Upload failures: {upload_failed}"
             )
             try:
-                from contextlib import ExitStack
-
-                with ExitStack() as stack:
-                    media_group = []
-                    for item in chunk:
-                        video_file = stack.enter_context(Path(item["path"]).open("rb"))
-                        media_group.append(
-                            InputMediaVideo(
-                                media=video_file,
-                                thumb=str(item["thumb"]) if item["thumb"] else None,
-                                caption=item["caption"],
-                                duration=int(round(item.get("output_info", {}).get("duration") or item["duration"])),
-                                width=int(item.get("output_info", {}).get("width") or 0) or None,
-                                height=int(item.get("output_info", {}).get("height") or 0) or None,
-                                supports_streaming=True,
-                            )
-                        )
-                    sent_group = await asyncio.wait_for(
-                        client.send_media_group(msg.chat.id, media_group),
-                        timeout=20 * 60,
-                    )
+                sent_group = await asyncio.wait_for(
+                    _send_batch_group(client, msg.chat.id, chunk),
+                    timeout=20 * 60,
+                )
                 if not sent_group or len(sent_group) != len(chunk):
                     raise RuntimeError(
                         f"Telegram returned {len(sent_group or [])} messages for {len(chunk)} videos."
                     )
                 delivered += len(sent_group)
+                for item in chunk:
+                    shutil.rmtree(Path(item["path"]).parent, ignore_errors=True)
             except Exception as exc:
+                log.exception("Batch upload failed for group %s/%s", group_index, upload_groups)
                 upload_failed += len(chunk)
                 upload_errors.append(f"Group {group_index}: {type(exc).__name__}: {str(exc)[:180]}")
                 await safe_edit(
@@ -558,14 +574,17 @@ async def cmd_compress(client, msg: Message):
             f"💾 Total size: {fmt_bytes(total_original)} → {fmt_bytes(total_output)}",
             f"📉 Total saved: {fmt_bytes(total_saved)} ({percent:.1f}%)",
             f"⏱️ Total processing time: {_format_duration(total_time)}",
-            "", "📋 **Full video details**",
         ]
         if upload_errors:
             lines.extend(["", "📋 **Upload errors**"])
             lines.extend(upload_errors[:5])
+            lines.append(f"🗂 Undelivered files kept in: {batch_dir} (cleared on bot restart)")
+        lines.extend(["", "📋 **Full video details**"])
         for index, item in enumerate(batch_results, 1):
             lines.extend([f"{index}. {item['caption']}", ""])
         await safe_edit(report, "\n".join(lines)[:4000])
     finally:
         schedule_message_delete(report, delay=3 * 60 * 60)
-        shutil.rmtree(batch_dir, ignore_errors=True)
+        # Keep compressed files that were never delivered.
+        if delivered == len(batch_results):
+            shutil.rmtree(batch_dir, ignore_errors=True)
