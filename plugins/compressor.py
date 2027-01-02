@@ -245,14 +245,18 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
                         process.kill()
                         await process.wait()
                         detail = stderr_path.read_text(errors="replace")[-500:].strip()
-                        raise RuntimeError("FFmpeg made no progress for 180 seconds." + (f" FFmpeg: {detail}" if detail else ""))
+                        raise RuntimeError(
+                            "FFmpeg made no progress for 180 seconds."
+                            + (f" FFmpeg: {detail}" if detail else "")
+                        )
                     continue
-            if not line:
-                break
-            if is_cancelled(user_id):
-                process.terminate()
-                await process.wait()
-                raise OperationCancelled()
+                if not line:
+                    break
+                last_activity = time.monotonic()
+                if is_cancelled(user_id):
+                    process.terminate()
+                    await process.wait()
+                    raise OperationCancelled()
                 if line.startswith(b"out_time_ms="):
                     now = time.monotonic()
                     if now - last_edit >= 3:
