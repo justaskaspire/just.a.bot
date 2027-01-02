@@ -119,11 +119,10 @@ async def cmd_delete_messages(client, msg: Message):
         if old:
             old["task"].cancel()
         prompt = await msg.reply_text(
-            "⚠️ Delete ALL messages in this chat?\n\n"
-            "This action cannot be undone.\n\n"
+            "⚠️ Delete all messages?\n\n"
             f"✅ <code>{P}del confirm</code>\n"
-            f"❌ <code>{P}del cancel</code>\n\n"
-            "⏳ Expires in 60 seconds.",
+            f"❌ <code>{P}del cancel</code>\n"
+            "⏳ 60 seconds.",
             parse_mode=ParseMode.HTML,
         )
         task = asyncio.create_task(
