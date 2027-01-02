@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psutil
 from pyrogram import filters
-from pyrogram.types import Message
+from pyrogram.types import InputMediaVideo, Message
 
 from bot import app
 from utils.jobs import jobs_job
@@ -481,55 +481,68 @@ async def cmd_compress(client, msg: Message):
         delivered = 0
         upload_failed = 0
         upload_errors = []
-        for video_index, item in enumerate(batch_results, 1):
+        upload_groups = (len(batch_results) + 9) // 10
+        for group_index, start in enumerate(range(0, len(batch_results), 10), 1):
+            chunk = batch_results[start:start + 10]
+            first_item = start + 1
+            last_item = start + len(chunk)
             await safe_edit(
                 report,
-                f"📤 **Uploading batch videos**\n\n"
-                f"Video: {video_index}/{len(batch_results)}\n"
+                f"📤 **Uploading batch album**\n\n"
+                f"Group: {group_index}/{upload_groups}\n"
+                f"Videos: {first_item}-{last_item}/{len(batch_results)}\n"
                 f"Delivered: {delivered}/{len(batch_results)}\n"
                 f"Upload failures: {upload_failed}"
             )
             try:
-                sent_item = await asyncio.wait_for(
-                    client.send_video(
-                        msg.chat.id,
-                        str(item["path"]),
-                        file_name=item["name"],
-                        thumb=str(item["thumb"]) if item["thumb"] else None,
-                        duration=int(round(item.get("output_info", {}).get("duration") or item["duration"])),
-                        width=int(item.get("output_info", {}).get("width") or 0) or None,
-                        height=int(item.get("output_info", {}).get("height") or 0) or None,
-                        caption=item["caption"],
-                        supports_streaming=True,
-                        progress=progress_cb,
-                        progress_args=(
-                            report, time.time(), [0.0],
-                            "Upload", f"Video {video_index}/{len(batch_results)}",
-                            client.me.id, client,
-                        ),
-                    ),
-                    timeout=20 * 60,
-                )
-                if sent_item is None:
-                    raise RuntimeError("Telegram returned no message for the uploaded video.")
-                delivered += 1
+                from contextlib import ExitStack
+
+                with ExitStack() as stack:
+                    media_group = []
+                    for item in chunk:
+                        video_file = stack.enter_context(Path(item["path"]).open("rb"))
+                        thumb_file = (
+                            stack.enter_context(Path(item["thumb"]).open("rb"))
+                            if item["thumb"] else None
+                        )
+                        media_group.append(
+                            InputMediaVideo(
+                                media=video_file,
+                                thumb=thumb_file,
+                                caption=item["caption"],
+                                duration=int(round(item.get("output_info", {}).get("duration") or item["duration"])),
+                                width=int(item.get("output_info", {}).get("width") or 0) or None,
+                                height=int(item.get("output_info", {}).get("height") or 0) or None,
+                                supports_streaming=True,
+                            )
+                        )
+                    sent_group = await asyncio.wait_for(
+                        client.send_media_group(msg.chat.id, media_group),
+                        timeout=20 * 60,
+                    )
+                if not sent_group or len(sent_group) != len(chunk):
+                    raise RuntimeError(
+                        f"Telegram returned {len(sent_group or [])} messages for {len(chunk)} videos."
+                    )
+                delivered += len(sent_group)
             except Exception as exc:
-                upload_failed += 1
-                upload_errors.append(f"Video {video_index}: {type(exc).__name__}: {str(exc)[:180]}")
+                upload_failed += len(chunk)
+                upload_errors.append(f"Group {group_index}: {type(exc).__name__}: {str(exc)[:180]}")
                 await safe_edit(
                     report,
-                    f"⚠️ **Batch upload issue**\n\n"
-                    f"Video: {video_index}/{len(batch_results)}\n"
+                    f"⚠️ **Batch album upload issue**\n\n"
+                    f"Group: {group_index}/{upload_groups}\n"
+                    f"Videos: {first_item}-{last_item}/{len(batch_results)}\n"
                     f"Delivered: {delivered}/{len(batch_results)}\n"
                     f"Upload failures: {upload_failed}\n"
                     f"Error: {type(exc).__name__}: {str(exc)[:250]}\n"
-                    f"Continuing with the next video..."
+                    f"Continuing with the next group..."
                 )
             else:
                 await safe_edit(
                     report,
-                    f"📤 **Batch upload progress**\n\n"
-                    f"Uploaded: {video_index}/{len(batch_results)}\n"
+                    f"📤 **Batch album progress**\n\n"
+                    f"Groups sent: {group_index}/{upload_groups}\n"
                     f"Delivered: {delivered}/{len(batch_results)}\n"
                     f"Upload failures: {upload_failed}"
                 )
