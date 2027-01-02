@@ -479,26 +479,70 @@ async def cmd_compress(client, msg: Message):
                 failed += 1
 
         delivered = 0
-        for start in range(0, len(batch_results), 10):
+        upload_failed = 0
+        upload_errors = []
+        upload_groups = (len(batch_results) + 9) // 10
+        for group_index, start in enumerate(range(0, len(batch_results), 10), 1):
             chunk = batch_results[start:start + 10]
-            if len(chunk) == 1:
-                item = chunk[0]
-                sent_item = await client.send_video(
-                    msg.chat.id, str(item["path"]), file_name=item["name"],
-                    thumb=str(item["thumb"]) if item["thumb"] else None,
-                    supports_streaming=True,
-                )
-                delivered += 1 if sent_item else 0
-            else:
-                group = [
-                    InputMediaVideo(
-                        media=str(item["path"]),
-                        thumb=str(item["thumb"]) if item["thumb"] else None,
-                        supports_streaming=True,
+            first_item = start + 1
+            last_item = start + len(chunk)
+            await safe_edit(
+                report,
+                f"📤 **Uploading batch videos**\\n\\n"
+                f"Group: {group_index}/{upload_groups}\\n"
+                f"Videos: {first_item}-{last_item}/{len(batch_results)}\\n"
+                f"Delivered: {delivered}/{len(batch_results)}\\n"
+                f"Upload failures: {upload_failed}"
+            )
+            try:
+                if len(chunk) == 1:
+                    item = chunk[0]
+                    sent_item = await asyncio.wait_for(
+                        client.send_video(
+                            msg.chat.id, str(item["path"]), file_name=item["name"],
+                            thumb=str(item["thumb"]) if item["thumb"] else None,
+                            supports_streaming=True,
+                        ),
+                        timeout=20 * 60,
                     )
-                    for item in chunk
-                ]
-                delivered += len(await client.send_media_group(msg.chat.id, group))
+                    delivered += 1 if sent_item else 0
+                    if sent_item is None:
+                        raise RuntimeError("Telegram returned no message for the uploaded video.")
+                else:
+                    group = [
+                        InputMediaVideo(
+                            media=str(item["path"]),
+                            thumb=str(item["thumb"]) if item["thumb"] else None,
+                            supports_streaming=True,
+                        )
+                        for item in chunk
+                    ]
+                    sent_group = await asyncio.wait_for(
+                        client.send_media_group(msg.chat.id, group),
+                        timeout=20 * 60,
+                    )
+                    delivered += len(sent_group or [])
+                    if not sent_group:
+                        raise RuntimeError("Telegram returned no messages for the uploaded group.")
+            except Exception as exc:
+                upload_failed += len(chunk)
+                upload_errors.append(f"Group {group_index}: {type(exc).__name__}: {str(exc)[:180]}")
+                await safe_edit(
+                    report,
+                    f"⚠️ **Batch upload issue**\\n\\n"
+                    f"Group: {group_index}/{upload_groups}\\n"
+                    f"Videos: {first_item}-{last_item}/{len(batch_results)}\\n"
+                    f"Error: {type(exc).__name__}: {str(exc)[:250]}\\n"
+                    f"Continuing with the next group..."
+                )
+            else:
+                await safe_edit(
+                    report,
+                    f"📤 **Batch upload progress**\\n\\n"
+                    f"Groups sent: {group_index}/{upload_groups}\\n"
+                    f"Delivered: {delivered}/{len(batch_results)}\\n"
+                    f"Upload failures: {upload_failed}"
+                )
 
         total_original = sum(item["original_size"] for item in batch_results)
         total_output = sum(item["output_size"] for item in batch_results)
@@ -509,13 +553,17 @@ async def cmd_compress(client, msg: Message):
         lines = [
             title, "",
             f"📦 Delivered: {delivered}/{len(batch_results)} videos",
+            f"⚠️ Upload failed: {upload_failed}",
             f"⏭️ Unchanged: {unchanged}",
-            f"❌ Failed: {failed}",
+            f"❌ Compression failed: {failed}",
             f"💾 Total size: {fmt_bytes(total_original)} → {fmt_bytes(total_output)}",
             f"📉 Total saved: {fmt_bytes(total_saved)} ({percent:.1f}%)",
             f"⏱️ Total processing time: {_format_duration(total_time)}",
             "", "📋 **Full video details**",
         ]
+        if upload_errors:
+            lines.extend(["", "📋 **Upload errors**"])
+            lines.extend(upload_errors[:5])
         for index, item in enumerate(batch_results, 1):
             lines.extend([f"{index}. {item['caption']}", ""])
         await safe_edit(report, "\n".join(lines)[:4000])
