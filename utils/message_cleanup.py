@@ -218,7 +218,8 @@ def schedule_message_delete(message, delay=3 * 60 * 60):
         logger.warning("Cannot schedule auto-delete: message has no chat/message ID")
         return
 
-    delete_at = time.time() + max(0, float(delay))
+    # Command and informational outputs have a maximum lifetime of 10 seconds.
+    delete_at = time.time() + min(10.0, max(0.0, float(delay)))
     task = asyncio.create_task(_store_message(chat_id, message_id, delete_at))
     _track_write(task)
 
