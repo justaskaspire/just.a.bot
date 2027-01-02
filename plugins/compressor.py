@@ -188,7 +188,7 @@ async def _compress_single(client, msg: Message, batch_results=None, batch_dir=N
         if batch_report is not None:
             await safe_edit(
                 batch_report,
-                f"📦 **Batch compression**\\n\\nProcessing: {batch_index}/{batch_total}\\nStage: {stage}\\nCompressed: {len(batch_results)}\\nUnchanged/Failed: tracked after this video"
+                f"📦 **Batch compression**\n\nProcessing: {batch_index}/{batch_total}\nStage: {stage}\nCompleted before this video: {batch_index - 1}"
             )
 
     try:
