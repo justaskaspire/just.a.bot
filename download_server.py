@@ -1,5 +1,5 @@
 """Token-protected HTTPS file hosting for Telegram .dl downloads."""
-import asyncio, json, logging, os, secrets, time
+import asyncio, html, json, logging, os, secrets, time
 from pathlib import Path
 from urllib.parse import quote
 from aiohttp import web
@@ -109,8 +109,7 @@ def server_ready():
 async def _health(_request):
     return web.Response(text="ok", content_type="text/plain")
 
-async def _download(request):
-    token = request.match_info.get("token", "")
+def _get_download_item(token):
     item = _tokens.get(token)
     if not item:
         raise web.HTTPNotFound(text="This download link is invalid or expired.")
@@ -123,10 +122,76 @@ async def _download(request):
         except OSError:
             pass
         raise web.HTTPNotFound(text="This download link is invalid or expired.")
-    encoded = quote(item["name"], safe="")
+    return item, path
+
+
+def _preview_markup(token, mime, filename):
+    preview_url = f"/file/{token}"
+    escaped_name = html.escape(filename)
+    if mime.startswith("image/"):
+        return f'<img class="preview-image" src="{preview_url}" alt="{escaped_name}">'
+    if mime.startswith("video/"):
+        return f'<video class="preview-video" src="{preview_url}" controls playsinline preload="metadata">Your browser does not support video preview.</video>'
+    if mime == "application/pdf":
+        return f'<iframe class="preview-pdf" src="{preview_url}" title="{escaped_name}"></iframe>'
+    return '<div class="file-icon" aria-hidden="true">FILE</div>'
+
+
+async def _download(request):
+    token = request.match_info.get("token", "")
+    item, _path = _get_download_item(token)
+    filename = html.escape(str(item["name"]))
+    mime = str(item.get("mime") or "application/octet-stream")
+    preview = _preview_markup(token, mime, str(item["name"]))
+    download_url = f"/file/{token}?download=1"
+    page = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{filename} · Download</title>
+<style>
+:root {{ color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background: #101318; color: #f4f6fa; }}
+* {{ box-sizing: border-box; }}
+body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 22px; }}
+.card {{ width: min(100%, 620px); background: #1b2029; border: 1px solid #303846; border-radius: 18px; padding: 22px; box-shadow: 0 18px 55px #0006; }}
+h1 {{ font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; margin: 0 0 8px; }}
+.meta {{ color: #aab4c3; font-size: 13px; margin-bottom: 18px; }}
+.preview {{ min-height: 130px; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: #0c0f14; margin-bottom: 20px; }}
+.preview-image, .preview-video {{ display: block; max-width: 100%; max-height: 65vh; object-fit: contain; }}
+.preview-video {{ width: 100%; }}
+.preview-pdf {{ width: 100%; height: 65vh; border: 0; background: white; }}
+.file-icon {{ color: #aab4c3; font-weight: 700; letter-spacing: 2px; padding: 55px; }}
+.download {{ display: block; width: 100%; padding: 14px 18px; border-radius: 11px; background: #3478f6; color: white; text-align: center; text-decoration: none; font-weight: 700; }}
+.hint {{ color: #aab4c3; text-align: center; font-size: 12px; margin: 13px 0 0; }}
+</style>
+</head>
+<body>
+<main class="card">
+<h1>{filename}</h1>
+<div class="meta">{html.escape(mime)} · Link expires in 24 hours</div>
+<section class="preview">{preview}</section>
+<a class="download" href="{download_url}" download>Download file</a>
+<p class="hint">Nothing downloads until you press the button.</p>
+</main>
+</body>
+</html>"""
+    return web.Response(
+        text=page,
+        content_type="text/html",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+async def _serve_file(request):
+    token = request.match_info.get("token", "")
+    item, path = _get_download_item(token)
+    filename = quote(str(item["name"]), safe="")
+    disposition = "attachment" if request.query.get("download") == "1" else "inline"
     headers = {
-        "Content-Type": item["mime"] or "application/octet-stream",
-        "Content-Disposition": "attachment; filename=download; filename*=UTF-8''" + encoded,
+        "Content-Type": item.get("mime") or "application/octet-stream",
+        "Content-Disposition": f"{disposition}; filename=download; filename*=UTF-8''{filename}",
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
     }
@@ -156,6 +221,7 @@ async def start_download_server():
     app = web.Application()
     app.router.add_get("/health", _health)
     app.router.add_get("/d/{token}", _download)
+    app.router.add_get("/file/{token}", _serve_file)
     _runner = web.AppRunner(app, access_log=None)
     await _runner.setup()
     try:
