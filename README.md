@@ -8,7 +8,8 @@ A personal Telegram userbot based on [Levo's Userbot-by-levo](https://github.com
 
 ## ◈ Features
 
-- 📥 Download media from YouTube, Instagram and TikTok.
+- 📥 Create expiring HTTPS links for Telegram media with `.dl`.
+- 🌐 Download YouTube, Instagram and TikTok media with `.sdl`.
 - 📩 Download Telegram media from messages and links, including batch downloads.
 - 🎞 Compress videos with H.265/HEVC and H.264 fallback.
 - 🌊 Stream-compress Telegram videos.
@@ -43,10 +44,19 @@ Never commit `.env`, session strings, or Telegram session files. A session strin
 - `API_ID`, `API_HASH`, `SESSION_STRING`: Telegram credentials.
 - `CMD_PREFIX`: command prefix, default `.`.
 - `MAX_DL_SIZE_GB`: maximum download size, default `4`.
+- `DL_PUBLIC_BASE_URL`: public InstaBox HTTPS URL for port 3000. Defaults to the current published URL.
+- `DL_SERVER_PORT`: local HTTP server port, default `3000`.
+- `DL_STORAGE_DIR`: download storage directory, default `downloads`.
 - `MESSAGE_CLEANUP_DB`: SQLite database for persistent auto-delete deadlines, default `data/message_cleanup.sqlite3`. Keep this path on persistent storage if your host replaces container filesystems.
 - `AUTO_COPY_SOURCE_CHAT_IDS`: optional comma-separated source chat IDs.
 - `AUTO_COPY_DEST_CHAT_ID`: destination chat ID for automatic copying.
 - `INSTAGRAM_COOKIES` or `INSTAGRAM_COOKIES_FILE`: optional authenticated Instagram photo access.
+
+## Telegram HTTPS downloads
+
+Reply to a Telegram message containing a file or supported media and send `.dl`. The bot downloads it to InstaBox and returns a token-protected HTTPS link. Links expire after 24 hours, and expired files are removed by the cleanup worker. The public port does not expose directory listings. Keep InstaBox port 3000 published and set `DL_PUBLIC_BASE_URL` if its public URL changes.
+
+Use `.sdl <url>` for YouTube, Instagram and TikTok downloads.
 
 ## Auto-delete behavior
 
